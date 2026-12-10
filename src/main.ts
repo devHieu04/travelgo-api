@@ -8,7 +8,7 @@ async function bootstrap() {
   if (testAuthEnabled(process.env) && webOrigin) {
     app.enableCors({
       origin: webOrigin,
-      methods: ['POST'],
+      methods: ['GET', 'POST', 'PATCH'],
       allowedHeaders: ['Content-Type', 'Authorization'],
     });
   }
