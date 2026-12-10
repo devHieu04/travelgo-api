@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ExpensesController } from '../expenses/expenses.controller.js';
 import { ExpensesService } from '../expenses/expenses.service.js';
+import { ItineraryFeedbackController } from '../trips/itinerary-feedback.controller.js';
+import { ItineraryFeedbackService } from '../trips/itinerary-feedback.service.js';
 import { ItinerarySourcesController } from '../trips/itinerary-sources.controller.js';
 import { ItinerarySourcesService } from '../trips/itinerary-sources.service.js';
 import { TripItemsController } from '../trips/trip-items.controller.js';
@@ -25,6 +27,7 @@ export function testAuthEnabled(env: NodeJS.ProcessEnv): boolean {
     TripsController,
     TripItemsController,
     ItinerarySourcesController,
+    ItineraryFeedbackController,
     ExpensesController,
   ],
   providers: [
@@ -33,6 +36,7 @@ export function testAuthEnabled(env: NodeJS.ProcessEnv): boolean {
     TripItemsService,
     ExpensesService,
     ItinerarySourcesService,
+    ItineraryFeedbackService,
   ],
   exports: [TestAuthService],
 })
