@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { TripItemsController } from '../trips/trip-items.controller.js';
+import { TripItemsService } from '../trips/trip-items.service.js';
 import { TripsController } from '../trips/trips.controller.js';
 import { TripsService } from '../trips/trips.service.js';
 import { TestProfileController } from '../users/test-profile.controller.js';
@@ -13,8 +15,8 @@ export function testAuthEnabled(env: NodeJS.ProcessEnv): boolean {
 
 @Module({
   imports: [TypeOrmModule.forFeature([User])],
-  controllers: [TestAuthController, TestProfileController, TripsController],
-  providers: [TestAuthService, TripsService],
+  controllers: [TestAuthController, TestProfileController, TripsController, TripItemsController],
+  providers: [TestAuthService, TripsService, TripItemsService],
   exports: [TestAuthService],
 })
 export class TestAuthModule {}
