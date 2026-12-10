@@ -6,6 +6,7 @@ import type { App } from 'supertest/types.js';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PlaceKind, Region, TripMemberRole } from '../src/database/enums.js';
+import { Settlement } from '../src/expenses/settlement.entity.js';
 import { Destination } from '../src/places/destination.entity.js';
 import { PlaceOpeningHour } from '../src/places/place-opening-hour.entity.js';
 import { Place } from '../src/places/place.entity.js';
@@ -34,6 +35,8 @@ describe('Catalogue and trip/invitation API (e2e)', () => {
   const destinationId = randomUUID();
   const placeId = randomUUID();
   const tripId = randomUUID();
+  const otherTripId = randomUUID();
+  const foreignMemberId = randomUUID();
   const placeholder = randomUUID();
   const slug = `qa-${randomUUID()}`;
   let app: INestApplication<App>;
@@ -93,6 +96,11 @@ describe('Catalogue and trip/invitation API (e2e)', () => {
       title: 'Chuyến kiểm thử',
       daysCount: 3,
     });
+    await database.manager.insert(Trip, {
+      id: otherTripId,
+      title: 'Chuyến khác để kiểm quyền',
+      daysCount: 2,
+    });
     await database.manager.insert(TripMember, [
       {
         tripId,
@@ -101,6 +109,11 @@ describe('Catalogue and trip/invitation API (e2e)', () => {
         displayName: 'Chủ chuyến kiểm thử',
       },
       { id: placeholder, tripId, displayName: 'Bạn nhập trước' },
+      {
+        id: foreignMemberId,
+        tripId: otherTripId,
+        displayName: 'Thành viên chuyến khác',
+      },
     ]);
   });
 
@@ -108,6 +121,7 @@ describe('Catalogue and trip/invitation API (e2e)', () => {
     try {
       if (database) {
         await database.manager.delete(Trip, tripId);
+        await database.manager.delete(Trip, otherTripId);
         await database.manager.delete(Place, placeId);
         await database.manager.delete(Destination, destinationId);
         await database.manager.delete(User, [
@@ -275,5 +289,262 @@ describe('Catalogue and trip/invitation API (e2e)', () => {
       .get(`/trips/${tripId}`)
       .set('Authorization', outsiderToken)
       .expect(200);
+  });
+
+  it('persists itinerary estimates and permits packing changes only on the right trip', async () => {
+    const api = request(app.getHttpServer());
+    const ownerToken = await authorization(owner);
+    const memberToken = await authorization(member);
+    const itinerary = `/trips/${tripId}/itinerary`;
+    const packing = `/trips/${tripId}/packing-items`;
+    await database.manager.update(TripMember, placeholder, {
+      userId: member.userId,
+      joinedAt: new Date(),
+    });
+    await api
+      .post(itinerary)
+      .set('Authorization', memberToken)
+      .send({ dayIndex: 1, placeId })
+      .expect(403);
+    await api
+      .post(itinerary)
+      .set('Authorization', ownerToken)
+      .send({ dayIndex: 4, placeId })
+      .expect(400);
+    const entry = await api
+      .post(itinerary)
+      .set('Authorization', ownerToken)
+      .send({ dayIndex: 1, placeId })
+      .expect(201);
+    const itemId = entry.body.id as string;
+    await api
+      .patch(`${itinerary}/${itemId}`)
+      .set('Authorization', ownerToken)
+      .send({ estCostPerPerson: 900, dayIndex: 2 })
+      .expect(200);
+    const itineraryResult = await api
+      .get(itinerary)
+      .set('Authorization', memberToken)
+      .expect(200);
+    expect(itineraryResult.body).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: itemId,
+          dayIndex: 2,
+          estCostPerPerson: 900,
+        }),
+      ]),
+    );
+
+    await api
+      .post(packing)
+      .set('Authorization', ownerToken)
+      .send({ title: '   ' })
+      .expect(400);
+    await api
+      .post(packing)
+      .set('Authorization', ownerToken)
+      .send({ title: 'Sai chuyến', assigneeMemberId: foreignMemberId })
+      .expect(400);
+    await api
+      .post(packing)
+      .set('Authorization', memberToken)
+      .send({ title: 'Sai quyền' })
+      .expect(403);
+    const unassigned = await api
+      .post(packing)
+      .set('Authorization', ownerToken)
+      .send({ title: 'Đồ chung' })
+      .expect(201);
+    expect(unassigned.body).toMatchObject({
+      assigneeMemberId: null,
+      isPacked: false,
+      position: 0,
+    });
+    const assigned = await api
+      .post(packing)
+      .set('Authorization', ownerToken)
+      .send({ title: 'Áo khoác', assigneeMemberId: placeholder })
+      .expect(201);
+    const assignedId = assigned.body.id as string;
+    await api
+      .patch(`${packing}/${unassigned.body.id as string}`)
+      .set('Authorization', memberToken)
+      .send({ isPacked: true })
+      .expect(403);
+    await api
+      .patch(`${packing}/${assignedId}`)
+      .set('Authorization', memberToken)
+      .send({ assigneeMemberId: null })
+      .expect(403);
+    await api
+      .patch(`${packing}/${assignedId}`)
+      .set('Authorization', memberToken)
+      .send({ isPacked: true })
+      .expect(200);
+    const packingResult = await api
+      .get(packing)
+      .set('Authorization', memberToken)
+      .expect(200);
+    expect(packingResult.body).toEqual([
+      expect.objectContaining({
+        title: 'Đồ chung',
+        isPacked: false,
+        position: 0,
+      }),
+      expect.objectContaining({
+        title: 'Áo khoác',
+        isPacked: true,
+        position: 1,
+      }),
+    ]);
+  });
+
+  it('keeps a single ledger entry on retries and recalculates balances without counting estimates', async () => {
+    const api = request(app.getHttpServer());
+    const ownerToken = await authorization(owner);
+    const ownerMember = await database.manager.findOneByOrFail(TripMember, {
+      tripId,
+      userId: owner.userId,
+    });
+    const expenses = `/trips/${tripId}/expenses`;
+    const budget = `/trips/${tripId}/budget`;
+    const memberIds = [ownerMember.id, placeholder].sort();
+    const id = randomUUID();
+    const entry = {
+      id,
+      title: 'Ăn tối',
+      amount: 101,
+      paidByMemberId: ownerMember.id,
+      memberIds,
+      splitMethod: 'equal',
+    };
+    await api
+      .post(expenses)
+      .set('Authorization', ownerToken)
+      .send({ ...entry, memberIds: [ownerMember.id, foreignMemberId] })
+      .expect(400);
+    await api
+      .post(expenses)
+      .set('Authorization', ownerToken)
+      .send({
+        ...entry,
+        splitMethod: 'exact',
+        shares: memberIds.map((memberId) => ({ memberId, amount: 1 })),
+      })
+      .expect(400);
+    await api.get(expenses).set('Authorization', ownerToken).expect(200, []);
+    const first = await api
+      .post(expenses)
+      .set('Authorization', ownerToken)
+      .send(entry)
+      .expect(201);
+    expect(first.body).toMatchObject({
+      id,
+      shares: [
+        { memberId: memberIds[0], amount: 51 },
+        { memberId: memberIds[1], amount: 50 },
+      ],
+    });
+    await api
+      .post(expenses)
+      .set('Authorization', ownerToken)
+      .send(entry)
+      .expect(201, first.body);
+    await api
+      .post(expenses)
+      .set('Authorization', ownerToken)
+      .send({ ...entry, title: 'Đổi nội dung' })
+      .expect(409);
+    const patch = {
+      title: entry.title,
+      paidByMemberId: entry.paidByMemberId,
+      memberIds,
+      amount: 200,
+      splitMethod: 'exact',
+      shares: memberIds.map((memberId) => ({ memberId, amount: 100 })),
+    };
+    await api
+      .patch(`${expenses}/${id}`)
+      .set('Authorization', ownerToken)
+      .send({ ...patch, amount: 201 })
+      .expect(400);
+    await api
+      .get(expenses)
+      .set('Authorization', ownerToken)
+      .expect(200, [first.body]);
+    await api
+      .patch(`${expenses}/${id}`)
+      .set('Authorization', ownerToken)
+      .send(patch)
+      .expect(200);
+
+    const original = await api
+      .get(budget)
+      .set('Authorization', ownerToken)
+      .expect(200);
+    expect(original.body.spentTotal).toBe(200);
+    expect(original.body.balances).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ memberId: ownerMember.id, balance: 100 }),
+        expect.objectContaining({ memberId: placeholder, balance: -100 }),
+      ]),
+    );
+    const estimate = await api
+      .post(`/trips/${tripId}/itinerary`)
+      .set('Authorization', ownerToken)
+      .send({ dayIndex: 3, placeId })
+      .expect(201);
+    const estimateId = estimate.body.id as string;
+    await api
+      .patch(`/trips/${tripId}/itinerary/${estimateId}`)
+      .set('Authorization', ownerToken)
+      .send({ estCostPerPerson: 700 })
+      .expect(200);
+    const estimated = await api
+      .get(budget)
+      .set('Authorization', ownerToken)
+      .expect(200);
+    expect(estimated.body).toMatchObject({
+      estimatedPerPerson: (original.body.estimatedPerPerson ?? 0) + 700,
+      spentTotal: 200,
+    });
+
+    await api
+      .post(`/trips/${tripId}/settlements`)
+      .set('Authorization', ownerToken)
+      .send({ amount: 100 })
+      .expect(404);
+    await database.manager.insert(Settlement, {
+      tripId,
+      fromMemberId: placeholder,
+      toMemberId: ownerMember.id,
+      amount: 100,
+    });
+    await database.manager.insert(Settlement, {
+      tripId,
+      fromMemberId: placeholder,
+      toMemberId: ownerMember.id,
+      amount: 50,
+      deletedAt: new Date(),
+    });
+    const settled = await api
+      .get(budget)
+      .set('Authorization', ownerToken)
+      .expect(200);
+    expect(settled.body.balances).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          memberId: ownerMember.id,
+          balance: 0,
+          settledReceived: 100,
+        }),
+        expect.objectContaining({
+          memberId: placeholder,
+          balance: 0,
+          settledPaid: 100,
+        }),
+      ]),
+    );
   });
 });
