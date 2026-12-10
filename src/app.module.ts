@@ -5,6 +5,7 @@ import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { testAuthEnabled, TestAuthModule } from './auth/test-auth.module.js';
 import { buildDatabaseOptions } from './database/database.config.js';
+import { CatalogueModule } from './places/catalogue.module.js';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { buildDatabaseOptions } from './database/database.config.js';
       useFactory: () => buildDatabaseOptions(process.env),
     }),
     ConditionalModule.registerWhen(TestAuthModule, testAuthEnabled),
+    CatalogueModule,
   ],
   controllers: [AppController],
   providers: [AppService],
