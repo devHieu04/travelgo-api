@@ -55,4 +55,36 @@ export class TripItemsController {
       body,
     );
   }
+  @Get('packing-items')
+  @Header('Cache-Control', 'no-store')
+  packing(
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+    @Headers('authorization') token: string | undefined,
+  ) {
+    return this.items.packing(tripId, this.auth.userIdFor(token));
+  }
+  @Post('packing-items')
+  @Header('Cache-Control', 'no-store')
+  addPacking(
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+    @Headers('authorization') token: string | undefined,
+    @Body() body: unknown,
+  ) {
+    return this.items.addPacking(tripId, this.auth.userIdFor(token), body);
+  }
+  @Patch('packing-items/:itemId')
+  @Header('Cache-Control', 'no-store')
+  editPacking(
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+    @Headers('authorization') token: string | undefined,
+    @Body() body: unknown,
+  ) {
+    return this.items.editPacking(
+      tripId,
+      itemId,
+      this.auth.userIdFor(token),
+      body,
+    );
+  }
 }
