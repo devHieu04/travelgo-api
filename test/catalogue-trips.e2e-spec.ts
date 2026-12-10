@@ -5,11 +5,21 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { PlaceKind, Region, TripMemberRole } from '../src/database/enums.js';
+import {
+  PlaceKind,
+  Region,
+  TemplateStatus,
+  TripMemberRole,
+  TripStatus,
+} from '../src/database/enums.js';
 import { Settlement } from '../src/expenses/settlement.entity.js';
+import { ItineraryTemplateItem } from '../src/itinerary-templates/itinerary-template-item.entity.js';
+import { ItineraryTemplate } from '../src/itinerary-templates/itinerary-template.entity.js';
 import { Destination } from '../src/places/destination.entity.js';
+import { HolidayPeriod } from '../src/places/holiday-period.entity.js';
 import { PlaceOpeningHour } from '../src/places/place-opening-hour.entity.js';
 import { Place } from '../src/places/place.entity.js';
+import { ItineraryItem } from '../src/trips/itinerary-item.entity.js';
 import { TripInvite } from '../src/trips/trip-invite.entity.js';
 import { TripMember } from '../src/trips/trip-member.entity.js';
 import { Trip } from '../src/trips/trip.entity.js';
@@ -38,6 +48,10 @@ describe('Catalogue and trip/invitation API (e2e)', () => {
   const otherTripId = randomUUID();
   const foreignMemberId = randomUUID();
   const placeholder = randomUUID();
+  const extraTrips: string[] = [];
+  const templates: string[] = [];
+  const holidays: string[] = [];
+  const tokens = new Map<string, string>();
   const slug = `qa-${randomUUID()}`;
   let app: INestApplication<App>;
   let database: DataSource;
@@ -120,8 +134,13 @@ describe('Catalogue and trip/invitation API (e2e)', () => {
   afterAll(async () => {
     try {
       if (database) {
+        if (extraTrips.length) await database.manager.delete(Trip, extraTrips);
         await database.manager.delete(Trip, tripId);
         await database.manager.delete(Trip, otherTripId);
+        if (templates.length)
+          await database.manager.delete(ItineraryTemplate, templates);
+        if (holidays.length)
+          await database.manager.delete(HolidayPeriod, holidays);
         await database.manager.delete(Place, placeId);
         await database.manager.delete(Destination, destinationId);
         await database.manager.delete(User, [
@@ -137,11 +156,37 @@ describe('Catalogue and trip/invitation API (e2e)', () => {
   });
 
   async function authorization(account: ReturnType<typeof testAccount>) {
+    const cached = tokens.get(account.userId);
+    if (cached) return cached;
     const response = await request(app.getHttpServer())
       .post('/test-auth/login')
       .send({ email: account.email, password: account.password })
       .expect(200);
-    return `Bearer ${response.body.accessToken as string}`;
+    const token = `Bearer ${response.body.accessToken as string}`;
+    tokens.set(account.userId, token);
+    return token;
+  }
+
+  async function additionalTrip(startDate: string | null = null) {
+    const id = randomUUID();
+    extraTrips.push(id);
+    await database.manager.insert(Trip, {
+      id,
+      title: 'Lịch kiểm thử bổ sung',
+      destinationId,
+      daysCount: 3,
+      startDate,
+    });
+    await database.manager.insert(TripMember, [
+      {
+        tripId: id,
+        userId: owner.userId,
+        displayName: 'Chủ chuyến mẫu',
+        role: TripMemberRole.Owner,
+      },
+      { tripId: id, userId: member.userId, displayName: 'Thành viên mẫu' },
+    ]);
+    return id;
   }
 
   it('exposes stable IDs, public filters, typed errors and opening hours for guests', async () => {
@@ -546,5 +591,282 @@ describe('Catalogue and trip/invitation API (e2e)', () => {
         }),
       ]),
     );
+  });
+
+  it('applies only matching published templates and copies itinerary without private records', async () => {
+    const api = request(app.getHttpServer());
+    const selectedTrip = await additionalTrip();
+    const ownerToken = await authorization(owner);
+    const memberToken = await authorization(member);
+    const published = randomUUID();
+    const draft = randomUUID();
+    const otherDays = randomUUID();
+    const templateItemId = randomUUID();
+    templates.push(published, draft, otherDays);
+    await database.manager.insert(ItineraryTemplate, [
+      {
+        id: published,
+        slug: published,
+        title: 'Mẫu công bố đúng ngày',
+        destinationId,
+        daysCount: 3,
+        status: TemplateStatus.Published,
+      },
+      {
+        id: draft,
+        slug: draft,
+        title: 'Mẫu nháp',
+        destinationId,
+        daysCount: 3,
+      },
+      {
+        id: otherDays,
+        slug: otherDays,
+        title: 'Mẫu khác số ngày',
+        destinationId,
+        daysCount: 2,
+        status: TemplateStatus.Published,
+      },
+    ]);
+    await database.manager.insert(ItineraryTemplateItem, {
+      id: templateItemId,
+      templateId: published,
+      dayIndex: 3,
+      position: 0,
+      title: 'Hoạt động mẫu',
+      note: 'Ghi chú mẫu',
+      estCostPerPerson: 500,
+    });
+    const base = `/trips/${selectedTrip}`;
+    const list = await api
+      .get(`${base}/itinerary-templates`)
+      .set('Authorization', memberToken)
+      .expect(200);
+    expect(list.body).toMatchObject([
+      {
+        id: published,
+        items: [{ id: templateItemId, dayIndex: 3, estCostPerPerson: 500 }],
+      },
+    ]);
+    await api
+      .post(`${base}/itinerary/from-template`)
+      .set('Authorization', memberToken)
+      .send({ templateId: published })
+      .expect(403);
+    await api
+      .post(`${base}/itinerary/from-template`)
+      .set('Authorization', ownerToken)
+      .send({ templateId: draft })
+      .expect(404);
+    await api
+      .post(`${base}/itinerary/from-template`)
+      .set('Authorization', ownerToken)
+      .send({ templateId: otherDays })
+      .expect(409);
+    const applied = await api
+      .post(`${base}/itinerary/from-template`)
+      .set('Authorization', ownerToken)
+      .send({ templateId: published })
+      .expect(201);
+    const itemId = (applied.body as { id: string }[])[0].id;
+    expect(
+      await database.manager.findOneByOrFail(ItineraryItem, { id: itemId }),
+    ).toMatchObject({ sourceTemplateItemId: templateItemId });
+    expect(
+      await database.manager.findOneByOrFail(Trip, { id: selectedTrip }),
+    ).toMatchObject({ sourceTemplateId: published });
+    await api
+      .post(`${base}/itinerary/from-template`)
+      .set('Authorization', ownerToken)
+      .send({ templateId: published })
+      .expect(409);
+
+    await api
+      .patch(`${base}/itinerary/${itemId}`)
+      .set('Authorization', ownerToken)
+      .send({ note: 'Ghi chú nhóm riêng', estCostPerPerson: 620 })
+      .expect(200);
+    await api
+      .post(`${base}/copy`)
+      .set('Authorization', memberToken)
+      .send({ title: 'Không được phép' })
+      .expect(403);
+    await api
+      .post(`${base}/copy`)
+      .set('Authorization', ownerToken)
+      .send({ title: 'Không đủ ngày', daysCount: 2 })
+      .expect(409);
+    await api
+      .post(`${base}/copy`)
+      .set('Authorization', ownerToken)
+      .send({ title: 'Sai ngày', startDate: '2040-02-31' })
+      .expect(400);
+    const copied = await api
+      .post(`${base}/copy`)
+      .set('Authorization', ownerToken)
+      .send({ title: 'Bản sao', daysCount: 4, startDate: '2040-11-09' })
+      .expect(201);
+    const copyId = copied.body.id as string;
+    extraTrips.push(copyId);
+    expect(
+      await database.manager.findOneByOrFail(Trip, { id: copyId }),
+    ).toMatchObject({
+      sourceTripId: selectedTrip,
+      sourceTemplateId: null,
+      startDate: '2040-11-09',
+    });
+    const newItems = await api
+      .get(`/trips/${copyId}/itinerary`)
+      .set('Authorization', ownerToken)
+      .expect(200);
+    expect(newItems.body).toMatchObject([
+      { dayIndex: 3, position: 0, note: null, estCostPerPerson: 620 },
+    ]);
+    await api
+      .get(`/trips/${copyId}`)
+      .set('Authorization', memberToken)
+      .expect(404);
+    expect(
+      await database.manager.findOneByOrFail(ItineraryTemplateItem, {
+        id: templateItemId,
+      }),
+    ).toMatchObject({ note: 'Ghi chú mẫu', estCostPerPerson: 500 });
+  });
+
+  it('limits item feedback to members and lets only the author edit or remove a comment', async () => {
+    const api = request(app.getHttpServer());
+    const selectedTrip = await additionalTrip();
+    const ownerToken = await authorization(owner);
+    const memberToken = await authorization(member);
+    const outsiderToken = await authorization(outsider);
+    const add = await api
+      .post(`/trips/${selectedTrip}/itinerary`)
+      .set('Authorization', ownerToken)
+      .send({ dayIndex: 1, placeId })
+      .expect(201);
+    const path = `/trips/${selectedTrip}/itinerary/${add.body.id as string}`;
+    await api
+      .get(`${path}/feedback`)
+      .set('Authorization', outsiderToken)
+      .expect(404);
+    await api
+      .put(`${path}/vote`)
+      .set('Authorization', memberToken)
+      .send({ value: 2 })
+      .expect(400);
+    await api
+      .put(`${path}/vote`)
+      .set('Authorization', memberToken)
+      .send({ value: 1 })
+      .expect(204);
+    await api
+      .put(`${path}/vote`)
+      .set('Authorization', memberToken)
+      .send({ value: -1 })
+      .expect(204);
+    await api
+      .get(`${path}/feedback`)
+      .set('Authorization', memberToken)
+      .expect(200, { yes: 0, no: 1, myVote: -1, comments: [] });
+    await api
+      .put(`${path}/vote`)
+      .set('Authorization', memberToken)
+      .send({ value: null })
+      .expect(204);
+    await api
+      .post(`${path}/comments`)
+      .set('Authorization', memberToken)
+      .send({ body: '  ' })
+      .expect(400);
+    const created = await api
+      .post(`${path}/comments`)
+      .set('Authorization', memberToken)
+      .send({ body: 'Chọn lúc ít đông' })
+      .expect(201);
+    const commentPath = `${path}/comments/${created.body.id as string}`;
+    await api
+      .patch(commentPath)
+      .set('Authorization', ownerToken)
+      .send({ body: 'Sửa hộ' })
+      .expect(403);
+    await api
+      .patch(commentPath)
+      .set('Authorization', memberToken)
+      .send({ body: 'Đổi giờ xuất phát' })
+      .expect(200);
+    const feedback = await api
+      .get(`${path}/feedback`)
+      .set('Authorization', ownerToken)
+      .expect(200);
+    expect(feedback.body).toMatchObject({
+      yes: 0,
+      no: 0,
+      myVote: null,
+      comments: [{ body: 'Đổi giờ xuất phát', editable: false }],
+    });
+    await api.delete(commentPath).set('Authorization', memberToken).expect(204);
+    await database.manager.update(Trip, selectedTrip, {
+      status: TripStatus.Finalized,
+      finalizedAt: new Date(),
+    });
+    await api
+      .post(`${path}/comments`)
+      .set('Authorization', memberToken)
+      .send({ body: 'Sau khi chốt' })
+      .expect(403);
+    await api
+      .get(`${path}/feedback`)
+      .set('Authorization', memberToken)
+      .expect(200, { yes: 0, no: 0, myVote: null, comments: [] });
+  });
+
+  it('shows each holiday overlapping the inclusive trip dates and hides rates without a source', async () => {
+    const api = request(app.getHttpServer());
+    const memberToken = await authorization(member);
+    const selectedTrip = await additionalTrip();
+    const path = `/trips/${selectedTrip}/holiday-advisories`;
+    await api
+      .get(path)
+      .set('Authorization', memberToken)
+      .expect(200, { hasStartDate: false, periods: [] });
+    await database.manager.update(Trip, selectedTrip, {
+      startDate: '2039-04-26',
+    });
+    holidays.push(randomUUID(), randomUUID(), randomUUID());
+    await database.manager.insert(HolidayPeriod, [
+      {
+        id: holidays[0],
+        name: 'Giao tại đầu chuyến',
+        startsOn: '2039-04-24',
+        endsOn: '2039-04-26',
+        surchargePercentMin: 10,
+        sourceUrl: 'https://example.test/lich-le',
+      },
+      {
+        id: holidays[1],
+        name: 'Giao tại cuối chuyến',
+        startsOn: '2039-04-28',
+        endsOn: '2039-04-29',
+        surchargePercentMax: 20,
+      },
+      {
+        id: holidays[2],
+        name: 'Ngoài chuyến',
+        startsOn: '2039-04-29',
+        endsOn: '2039-05-02',
+      },
+    ]);
+    const advisory = await api
+      .get(path)
+      .set('Authorization', memberToken)
+      .expect(200)
+      .expect('Cache-Control', 'no-store');
+    expect(advisory.body).toMatchObject({
+      hasStartDate: true,
+      periods: [
+        { id: holidays[0], surchargePercentMin: 10 },
+        { id: holidays[1], surchargePercentMax: null, sourceUrl: null },
+      ],
+    });
   });
 });
