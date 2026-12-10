@@ -1,8 +1,9 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConditionalModule, ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { testAuthEnabled, TestAuthModule } from './auth/test-auth.module.js';
 import { buildDatabaseOptions } from './database/database.config.js';
 
 @Module({
@@ -12,6 +13,7 @@ import { buildDatabaseOptions } from './database/database.config.js';
     TypeOrmModule.forRootAsync({
       useFactory: () => buildDatabaseOptions(process.env),
     }),
+    ConditionalModule.registerWhen(TestAuthModule, testAuthEnabled),
   ],
   controllers: [AppController],
   providers: [AppService],
