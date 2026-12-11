@@ -240,6 +240,15 @@ describe('Catalogue and trip/invitation API (e2e)', () => {
       .get(`/trips/${tripId}`)
       .set('Authorization', outsiderToken)
       .expect(404);
+    const ownerMember = await database.manager.findOneByOrFail(TripMember, {
+      tripId,
+      userId: owner.userId,
+    });
+    const ownerDetail = await api
+      .get(`/trips/${tripId}`)
+      .set('Authorization', ownerToken)
+      .expect(200);
+    expect(ownerDetail.body.currentMemberId).toBe(ownerMember.id);
     const issued = await api
       .post(`/trips/${tripId}/invites`)
       .set('Authorization', ownerToken)
@@ -276,6 +285,7 @@ describe('Catalogue and trip/invitation API (e2e)', () => {
       .get(`/trips/${tripId}`)
       .set('Authorization', memberToken)
       .expect(200);
+    expect(detail.body.currentMemberId).toBe(placeholder);
     expect(detail.body.members).toEqual(
       expect.arrayContaining([
         {

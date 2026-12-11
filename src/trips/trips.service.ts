@@ -73,6 +73,7 @@ export class TripsService {
     });
     return {
       ...tripSummary(trip, member.role),
+      currentMemberId: member.id,
       members: members.map(({ id, displayName, role, userId }) => ({
         id,
         displayName,
