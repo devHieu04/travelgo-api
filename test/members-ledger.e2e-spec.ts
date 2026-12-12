@@ -104,6 +104,16 @@ describe('Members, invites, settlements and expense deletion (e2e)', () => {
       targetDisplayName: 'Minh',
     });
 
+    // Trang dự phòng cho link https mở app bằng scheme travelgo://.
+    const page = await api()
+      .get(`/i/${invite.body.token as string}`)
+      .expect(200)
+      .expect('Content-Type', /text\/html/);
+    expect(page.text).toContain(
+      `travelgo://invite/${invite.body.token as string}`,
+    );
+    await api().get('/i/not-a-token').expect(400);
+
     // Xem trước không cần đăng nhập.
     const preview = await api()
       .get(`/invites/${invite.body.token as string}`)
