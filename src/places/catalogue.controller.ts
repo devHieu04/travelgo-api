@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { Public } from '../auth/auth.decorators.js';
 import { PlaceKind } from '../database/enums.js';
 import { Destination } from './destination.entity.js';
 import { Place } from './place.entity.js';
@@ -58,6 +59,7 @@ function summary(place: Place) {
   };
 }
 
+@Public()
 @Controller()
 export class CatalogueController {
   constructor(

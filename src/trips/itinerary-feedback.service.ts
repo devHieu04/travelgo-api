@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DataSource, type EntityManager } from 'typeorm';
+import { DataSource, IsNull, type EntityManager } from 'typeorm';
 import { TripStatus } from '../database/enums.js';
 import { ItineraryItemComment } from './itinerary-item-comment.entity.js';
 import { ItineraryItemVote } from './itinerary-item-vote.entity.js';
@@ -55,7 +55,11 @@ export class ItineraryFeedbackService {
     });
     if (!item) throw new NotFoundException('Không tìm thấy mục lịch trình.');
     const [votes, comments] = await Promise.all([
-      manager.findBy(ItineraryItemVote, { itemId }),
+      // Phiếu của người đã rời chuyến không còn được đếm.
+      manager.find(ItineraryItemVote, {
+        where: { itemId, member: { removedAt: IsNull() } },
+        relations: { member: true },
+      }),
       manager.find(ItineraryItemComment, {
         where: { itemId },
         relations: { member: true },
@@ -181,8 +185,8 @@ export class ItineraryFeedbackService {
     operation: (manager: EntityManager, member: TripMember) => Promise<T>,
   ) {
     return this.database.transaction(async (manager) => {
-      const trip = await lockedTrip(manager, tripId);
       const member = await memberFor(manager, tripId, userId);
+      const trip = await lockedTrip(manager, tripId);
       await requireItem(manager, tripId, itemId);
       if (trip.status !== TripStatus.Planning)
         throw new ForbiddenException('Chuyến đi này chỉ cho phép xem góp ý.');

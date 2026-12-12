@@ -13,6 +13,7 @@ import { BaseRecord } from '../database/base.entity.js';
 import { ExpenseCategory, SplitMethod } from '../database/enums.js';
 import { MEMBER_MONEY_FK } from '../database/relation-options.js';
 import { moneyTransformer } from '../database/transformers.js';
+import { ItineraryItem } from '../trips/itinerary-item.entity.js';
 import { TripMember } from '../trips/trip-member.entity.js';
 import { Trip } from '../trips/trip.entity.js';
 import { ExpenseShare } from './expense-share.entity.js';
@@ -79,6 +80,14 @@ export class Expense extends BaseRecord {
   @ManyToOne(() => TripMember, { onDelete: 'SET NULL', nullable: true })
   @JoinColumn()
   createdByMember!: Relation<TripMember> | null;
+
+  /** Hoạt động trong lịch trình mà khoản chi này thuộc về (so dự trù và thực chi ở FE-08). */
+  @Column({ type: 'uuid', nullable: true })
+  itineraryItemId!: string | null;
+
+  @ManyToOne(() => ItineraryItem, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn()
+  itineraryItem!: Relation<ItineraryItem> | null;
 
   @DeleteDateColumn({ type: 'timestamptz', nullable: true })
   deletedAt!: Date | null;

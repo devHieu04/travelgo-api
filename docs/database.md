@@ -21,6 +21,7 @@ Phạm vi là **MVP (Release 1)** trong Story map & backlog Sprint 1 của tuầ
 ```mermaid
 erDiagram
   users ||--o{ trip_members : "là"
+  users ||--o{ auth_sessions : "đăng nhập"
   destinations ||--o{ places : "có"
   destinations ||--o{ itinerary_templates : "có"
   destinations |o--o{ trips : "đến"
@@ -46,9 +47,11 @@ erDiagram
   trip_members ||--o{ expense_shares : "chịu"
   trip_members ||--o{ settlements : "gửi / nhận"
   trip_members |o--o{ packing_items : "mang"
+  trip_members |o--o{ trip_invites : "link riêng cho"
+  itinerary_items |o--o{ expenses : "chi cho"
 ```
 
-`holiday_periods` đứng riêng, không có khoá ngoại: chuyến nào có ngày đi trùng khoảng lễ thì hiện cảnh báo.
+`holiday_periods` đứng riêng, không có khoá ngoại: chuyến nào có ngày đi trùng khoảng lễ thì hiện cảnh báo. `auth_otp_challenges` cũng đứng riêng vì gắn với số điện thoại, chưa chắc đã có tài khoản.
 
 ## Các bảng
 
@@ -56,7 +59,9 @@ erDiagram
 
 | Bảng | Dùng để | Ghi chú |
 |---|---|---|
-| `users` | Tài khoản đăng nhập | Demo đăng nhập bằng OTP nên `phone` (E.164) là định danh chính; `email` để dành. Phải có ít nhất một trong hai. Bảng OTP / phiên đăng nhập thuộc PR auth |
+| `users` | Tài khoản đăng nhập | Đăng nhập bằng OTP nên `phone` (E.164) là định danh chính; `email` để dành. Phải có ít nhất một trong hai. `bank_bin` + `bank_account_number` + `bank_account_name`: tài khoản nhận tiền để tạo VietQR, phải đủ cả ba hoặc trống cả ba (`chk_users_bank_complete`) |
+| `auth_otp_challenges` | Mỗi lần gửi mã OTP | Chỉ lưu HMAC-SHA256 của mã (`code_hash`), không lưu mã. Hết hạn sau 5 phút, tối đa 5 lần nhập sai (`attempts`), `consumed_at` khi dùng xong. Gửi lại sau 60 giây, tối đa 5 mã mỗi giờ cho một số |
+| `auth_sessions` | Phiên đăng nhập | App giữ token ngẫu nhiên; database chỉ lưu SHA-256 của token (`token_hash`, unique). Hết hạn sau 30 ngày, `revoked_at` khi đăng xuất |
 | `destinations` | Điểm đến (Đà Lạt, Hội An…) | `region` = north / central / south, giống bộ lọc theo miền trong demo |
 | `places` | Điểm có thể thêm vào lịch trình: tham quan, quán ăn, cà phê, chỗ ở | Toạ độ, `price_min`/`price_max` (đồng/người), `typical_duration_minutes` là đầu vào cho gợi ý theo quy tắc. `data_verified_at`: lần cuối team kiểm tra lại dữ liệu (giả định a10) |
 | `place_opening_hours` | Giờ mở cửa theo thứ trong tuần | Bảng riêng để truy vấn được "điểm này có mở lúc 14:00 thứ Bảy không". Một ngày có thể nhiều khung giờ; `closes_at <= opens_at` là qua nửa đêm |
@@ -75,7 +80,7 @@ erDiagram
 |---|---|---|
 | `trips` | Một chuyến của nhóm | `start_date` + `days_count` (không lưu ngày về). `budget_per_person`: người dùng nghĩ "mỗi người bao nhiêu". `finalized_at` đo thời gian từ tạo chuyến tới chốt lịch trình. `source_template_id` / `source_trip_id` cho biết chuyến tạo từ đâu (chỉ một trong hai) |
 | `trip_members` | Thành viên của chuyến | `user_id` trống = bạn được thêm tên để chia tiền nhưng chưa vào app. Đúng một `owner`, và owner phải có tài khoản. Rời chuyến thì đặt `removed_at` |
-| `trip_invites` | Link mời gửi qua Zalo/Messenger | Backlog #1. `token` ngẫu nhiên, thu hồi bằng `revoked_at` |
+| `trip_invites` | Link mời gửi qua Zalo/Messenger | Backlog #1. `token` ngẫu nhiên, thu hồi bằng `revoked_at`. `target_member_id` có giá trị = link riêng cho một bạn đã được thêm tên: ai mở link sẽ nhận đúng dòng thành viên đó, giữ nguyên lịch sử chi tiêu |
 | `itinerary_items` | Điểm trong lịch trình của chuyến | `day_index` (1, 2, 3…) + `position`. `source_template_item_id` để đếm điểm người dùng giữ / sửa / bỏ khi bắt đầu từ mẫu |
 | `itinerary_item_votes` | Bình chọn từng điểm | Backlog #5. `value` = 1 (đồng ý) hoặc -1 (không thích), mỗi người một phiếu |
 | `itinerary_item_comments` | Góp ý cho từng điểm | Xoá mềm |
@@ -85,7 +90,7 @@ erDiagram
 
 | Bảng | Dùng để | Ghi chú |
 |---|---|---|
-| `expenses` | Một khoản chi: ai trả, bao nhiêu, loại gì | Backlog #2. Xoá mềm |
+| `expenses` | Một khoản chi: ai trả, bao nhiêu, loại gì | Backlog #2. Xoá mềm. `created_by_member_id`: người ghi (được sửa / xoá cùng chủ chuyến). `itinerary_item_id`: khoản chi cho một hoạt động, để so dự trù với chi thật |
 | `expense_shares` | Phần của từng người trong khoản chi | Luôn ghi ra, kể cả khi chia đều. Bất biến: tổng phần chia = `expenses.amount` |
 | `settlements` | Một lần chuyển khoản trả nợ | Backlog #3. Xoá mềm để hoàn tác |
 
@@ -111,10 +116,14 @@ erDiagram
 | 6 | Cảnh báo ngân sách dịp lễ | `holiday_periods`, `trips.start_date` + `days_count` |
 | 8 | Sao chép lịch trình của chuyến khác | `trips.source_trip_id`, `itinerary_items` |
 
-## Chưa làm trong PR này
+## Dữ liệu mẫu
 
-- Bảng cho đăng nhập (OTP, phiên đăng nhập, refresh token): làm cùng module auth.
-- Seed dữ liệu điểm đến, quán, lịch trình mẫu, dịp lễ.
+`yarn seed` nạp 7 điểm đến, 27 địa điểm có giờ mở cửa, 5 lịch trình mẫu và 4 dịp lễ (mỗi dịp có `source_url`). ID sinh cố định từ tên nên chạy lại nhiều lần vẫn ra cùng dữ liệu. Lệnh từ chối chạy khi `NODE_ENV=production`.
+
+## Chưa làm
+
+- Gửi SMS thật: `SMS_PROVIDER` hiện chỉ có `log` (in mã ra log khi phát triển) và `none` (trả 503). Cần chọn nhà cung cấp SMS trước khi phát hành.
+- Ảnh đại diện: cột `users.avatar_url` có sẵn nhưng chưa có chỗ lưu ảnh.
 - Đặt chỗ, đánh giá, cộng đồng, thông báo: tạm dừng trong MVP.
 
 ## Câu hỏi để review

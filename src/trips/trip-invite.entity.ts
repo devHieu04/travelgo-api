@@ -36,6 +36,14 @@ export class TripInvite extends BaseRecord {
   @JoinColumn()
   createdByMember!: Relation<TripMember> | null;
 
+  /** Link riêng cho một dòng thành viên chưa có tài khoản; trống là link chung. */
+  @Column({ type: 'uuid', nullable: true })
+  targetMemberId!: string | null;
+
+  @ManyToOne(() => TripMember, { onDelete: 'CASCADE', nullable: true })
+  @JoinColumn()
+  targetMember!: Relation<TripMember> | null;
+
   @Column({ type: 'timestamptz', nullable: true })
   expiresAt!: Date | null;
 

@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID, scryptSync } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -24,18 +24,11 @@ import { TripInvite } from '../src/trips/trip-invite.entity.js';
 import { TripMember } from '../src/trips/trip-member.entity.js';
 import { Trip } from '../src/trips/trip.entity.js';
 import { User } from '../src/users/user.entity.js';
+import { SessionService } from '../src/auth/session.service.js';
 
 function testAccount() {
   const userId = randomUUID();
-  const salt = randomBytes(16);
-  const password = randomBytes(16).toString('hex');
-  return {
-    userId,
-    email: `${userId}@example.test`,
-    password,
-    salt: salt.toString('hex'),
-    hash: scryptSync(password, salt, 64).toString('hex'),
-  };
+  return { userId, email: `${userId}@example.test` };
 }
 
 describe('Catalogue and trip/invitation API (e2e)', () => {
@@ -57,19 +50,6 @@ describe('Catalogue and trip/invitation API (e2e)', () => {
   let database: DataSource;
 
   beforeAll(async () => {
-    vi.stubEnv('NODE_ENV', 'test');
-    vi.stubEnv('TRAVELGO_TEST_AUTH_ENABLED', 'true');
-    vi.stubEnv(
-      'TRAVELGO_TEST_AUTH_ACCOUNTS',
-      JSON.stringify(
-        [owner, member, outsider].map(({ email, userId, salt, hash }) => ({
-          email,
-          userId,
-          salt,
-          hash,
-        })),
-      ),
-    );
     const { AppModule } = await import('../src/app.module.js');
     const module = await Test.createTestingModule({
       imports: [AppModule],
@@ -158,11 +138,8 @@ describe('Catalogue and trip/invitation API (e2e)', () => {
   async function authorization(account: ReturnType<typeof testAccount>) {
     const cached = tokens.get(account.userId);
     if (cached) return cached;
-    const response = await request(app.getHttpServer())
-      .post('/test-auth/login')
-      .send({ email: account.email, password: account.password })
-      .expect(200);
-    const token = `Bearer ${response.body.accessToken as string}`;
+    const session = await app.get(SessionService).issue(account.userId);
+    const token = `Bearer ${session.accessToken}`;
     tokens.set(account.userId, token);
     return token;
   }
@@ -565,11 +542,12 @@ describe('Catalogue and trip/invitation API (e2e)', () => {
       spentTotal: 200,
     });
 
+    // Ghi nhận chuyển khoản đã có (issue #7); thiếu trường thì trả 400.
     await api
       .post(`/trips/${tripId}/settlements`)
       .set('Authorization', ownerToken)
       .send({ amount: 100 })
-      .expect(404);
+      .expect(400);
     await database.manager.insert(Settlement, {
       tripId,
       fromMemberId: placeholder,

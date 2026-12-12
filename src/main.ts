@@ -1,13 +1,16 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
-import { testAuthEnabled } from './auth/test-auth.module.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
-  const webOrigin = process.env.TRAVELGO_TEST_WEB_ORIGIN;
-  if (testAuthEnabled(process.env) && webOrigin) {
+  // App di động không cần CORS; bản web (Expo web) cần origin được liệt kê.
+  const origins = (process.env.CORS_ORIGINS ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  if (origins.length) {
     app.enableCors({
-      origin: webOrigin,
+      origin: origins,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
       allowedHeaders: ['Content-Type', 'Authorization'],
     });

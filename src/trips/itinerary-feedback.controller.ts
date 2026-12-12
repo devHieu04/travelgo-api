@@ -4,7 +4,6 @@ import {
   Delete,
   Get,
   Header,
-  Headers,
   HttpCode,
   HttpStatus,
   Param,
@@ -13,28 +12,21 @@ import {
   Post,
   Put,
 } from '@nestjs/common';
-import { TestAuthService } from '../auth/test-auth.service.js';
+import { CurrentUserId } from '../auth/auth.decorators.js';
 import { ItineraryFeedbackService } from './itinerary-feedback.service.js';
 
 @Controller('trips/:tripId/itinerary/:itemId')
 export class ItineraryFeedbackController {
-  constructor(
-    private readonly auth: TestAuthService,
-    private readonly feedback: ItineraryFeedbackService,
-  ) {}
+  constructor(private readonly feedback: ItineraryFeedbackService) {}
 
   @Get('feedback')
   @Header('Cache-Control', 'no-store')
   read(
     @Param('tripId', ParseUUIDPipe) tripId: string,
     @Param('itemId', ParseUUIDPipe) itemId: string,
-    @Headers('authorization') authorization: string | undefined,
+    @CurrentUserId() userId: string,
   ) {
-    return this.feedback.read(
-      tripId,
-      itemId,
-      this.auth.userIdFor(authorization),
-    );
+    return this.feedback.read(tripId, itemId, userId);
   }
 
   @Put('vote')
@@ -43,15 +35,10 @@ export class ItineraryFeedbackController {
   vote(
     @Param('tripId', ParseUUIDPipe) tripId: string,
     @Param('itemId', ParseUUIDPipe) itemId: string,
-    @Headers('authorization') authorization: string | undefined,
+    @CurrentUserId() userId: string,
     @Body() body: unknown,
   ) {
-    return this.feedback.vote(
-      tripId,
-      itemId,
-      this.auth.userIdFor(authorization),
-      body,
-    );
+    return this.feedback.vote(tripId, itemId, userId, body);
   }
 
   @Post('comments')
@@ -59,15 +46,10 @@ export class ItineraryFeedbackController {
   create(
     @Param('tripId', ParseUUIDPipe) tripId: string,
     @Param('itemId', ParseUUIDPipe) itemId: string,
-    @Headers('authorization') authorization: string | undefined,
+    @CurrentUserId() userId: string,
     @Body() body: unknown,
   ) {
-    return this.feedback.createComment(
-      tripId,
-      itemId,
-      this.auth.userIdFor(authorization),
-      body,
-    );
+    return this.feedback.createComment(tripId, itemId, userId, body);
   }
 
   @Patch('comments/:commentId')
@@ -76,16 +58,10 @@ export class ItineraryFeedbackController {
     @Param('tripId', ParseUUIDPipe) tripId: string,
     @Param('itemId', ParseUUIDPipe) itemId: string,
     @Param('commentId', ParseUUIDPipe) commentId: string,
-    @Headers('authorization') authorization: string | undefined,
+    @CurrentUserId() userId: string,
     @Body() body: unknown,
   ) {
-    return this.feedback.editComment(
-      tripId,
-      itemId,
-      commentId,
-      this.auth.userIdFor(authorization),
-      body,
-    );
+    return this.feedback.editComment(tripId, itemId, commentId, userId, body);
   }
 
   @Delete('comments/:commentId')
@@ -95,13 +71,8 @@ export class ItineraryFeedbackController {
     @Param('tripId', ParseUUIDPipe) tripId: string,
     @Param('itemId', ParseUUIDPipe) itemId: string,
     @Param('commentId', ParseUUIDPipe) commentId: string,
-    @Headers('authorization') authorization: string | undefined,
+    @CurrentUserId() userId: string,
   ) {
-    return this.feedback.deleteComment(
-      tripId,
-      itemId,
-      commentId,
-      this.auth.userIdFor(authorization),
-    );
+    return this.feedback.deleteComment(tripId, itemId, commentId, userId);
   }
 }
