@@ -9,6 +9,7 @@ import {
   HttpStatus,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
 } from '@nestjs/common';
 import { CurrentUserId } from '../auth/auth.decorators.js';
@@ -24,6 +25,22 @@ export class TripsController {
   @Header('Cache-Control', 'no-store')
   list(@CurrentUserId() userId: string) {
     return this.trips.list(userId);
+  }
+
+  @Post('trips')
+  @Header('Cache-Control', 'no-store')
+  create(@CurrentUserId() userId: string, @Body() body: unknown) {
+    return this.trips.create(userId, body);
+  }
+
+  @Patch('trips/:tripId')
+  @Header('Cache-Control', 'no-store')
+  update(
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+    @CurrentUserId() userId: string,
+    @Body() body: unknown,
+  ) {
+    return this.trips.update(tripId, userId, body);
   }
 
   @Get('trips/:tripId')
