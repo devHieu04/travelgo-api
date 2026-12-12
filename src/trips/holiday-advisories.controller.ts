@@ -2,13 +2,12 @@ import {
   Controller,
   Get,
   Header,
-  Headers,
   NotFoundException,
   Param,
   ParseUUIDPipe,
 } from '@nestjs/common';
 import { DataSource, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
-import { TestAuthService } from '../auth/test-auth.service.js';
+import { CurrentUserId } from '../auth/auth.decorators.js';
 import { HolidayPeriod } from '../places/holiday-period.entity.js';
 import { memberFor } from './trip-access.js';
 import { Trip } from './trip.entity.js';
@@ -29,18 +28,14 @@ function sourceUrl(raw: string | null): string | null {
 
 @Controller('trips/:tripId/holiday-advisories')
 export class HolidayAdvisoriesController {
-  constructor(
-    private readonly auth: TestAuthService,
-    private readonly database: DataSource,
-  ) {}
+  constructor(private readonly database: DataSource) {}
 
   @Get()
   @Header('Cache-Control', 'no-store')
   async read(
     @Param('tripId', ParseUUIDPipe) tripId: string,
-    @Headers('authorization') authorization: string | undefined,
+    @CurrentUserId() userId: string,
   ) {
-    const userId = this.auth.userIdFor(authorization);
     const manager = this.database.manager;
     await memberFor(manager, tripId, userId);
     const trip = await manager.findOneBy(Trip, { id: tripId });

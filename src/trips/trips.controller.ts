@@ -5,48 +5,43 @@ import {
   Delete,
   Get,
   Header,
-  Headers,
   HttpCode,
   HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
 } from '@nestjs/common';
-import { TestAuthService } from '../auth/test-auth.service.js';
+import { CurrentUserId } from '../auth/auth.decorators.js';
 import { TripsService } from './trips.service.js';
 
 const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 
 @Controller()
 export class TripsController {
-  constructor(
-    private readonly auth: TestAuthService,
-    private readonly trips: TripsService,
-  ) {}
+  constructor(private readonly trips: TripsService) {}
 
   @Get('trips')
   @Header('Cache-Control', 'no-store')
-  list(@Headers('authorization') authorization: string | undefined) {
-    return this.trips.list(this.auth.userIdFor(authorization));
+  list(@CurrentUserId() userId: string) {
+    return this.trips.list(userId);
   }
 
   @Get('trips/:tripId')
   @Header('Cache-Control', 'no-store')
   read(
     @Param('tripId', ParseUUIDPipe) tripId: string,
-    @Headers('authorization') authorization: string | undefined,
+    @CurrentUserId() userId: string,
   ) {
-    return this.trips.read(tripId, this.auth.userIdFor(authorization));
+    return this.trips.read(tripId, userId);
   }
 
   @Post('trips/:tripId/invites')
   @Header('Cache-Control', 'no-store')
   issueInvite(
     @Param('tripId', ParseUUIDPipe) tripId: string,
-    @Headers('authorization') authorization: string | undefined,
+    @CurrentUserId() userId: string,
     @Body() body: unknown,
   ) {
-    const userId = this.auth.userIdFor(authorization);
     if (
       typeof body !== 'object' ||
       body === null ||
@@ -75,23 +70,15 @@ export class TripsController {
   revokeInvite(
     @Param('tripId', ParseUUIDPipe) tripId: string,
     @Param('inviteId', ParseUUIDPipe) inviteId: string,
-    @Headers('authorization') authorization: string | undefined,
+    @CurrentUserId() userId: string,
   ) {
-    return this.trips.revokeInvite(
-      tripId,
-      inviteId,
-      this.auth.userIdFor(authorization),
-    );
+    return this.trips.revokeInvite(tripId, inviteId, userId);
   }
 
   @Post('invites/accept')
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
-  acceptInvite(
-    @Headers('authorization') authorization: string | undefined,
-    @Body() body: unknown,
-  ) {
-    const userId = this.auth.userIdFor(authorization);
+  acceptInvite(@CurrentUserId() userId: string, @Body() body: unknown) {
     if (
       typeof body !== 'object' ||
       body === null ||

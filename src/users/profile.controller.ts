@@ -4,63 +4,55 @@ import {
   Controller,
   Get,
   Header,
-  Headers,
   NotFoundException,
   Patch,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { TestAuthService } from '../auth/test-auth.service.js';
+import { displayNameFrom } from '../auth/auth.controller.js';
+import { CurrentUserId } from '../auth/auth.decorators.js';
 import { User } from './user.entity.js';
 
 @Controller('me')
-export class TestProfileController {
+export class ProfileController {
   constructor(
-    private readonly auth: TestAuthService,
     @InjectRepository(User) private readonly users: Repository<User>,
   ) {}
 
   @Get()
   @Header('Cache-Control', 'no-store')
-  read(@Headers('authorization') authorization: string | undefined) {
-    return this.findProfile(this.auth.userIdFor(authorization));
+  read(@CurrentUserId() userId: string) {
+    return this.findProfile(userId);
   }
 
   @Patch()
   @Header('Cache-Control', 'no-store')
-  async update(
-    @Headers('authorization') authorization: string | undefined,
-    @Body() body: unknown,
-  ) {
-    const id = this.auth.userIdFor(authorization);
+  async update(@CurrentUserId() userId: string, @Body() body: unknown) {
     if (
       typeof body !== 'object' ||
       body === null ||
       Array.isArray(body) ||
       Object.keys(body).length !== 1 ||
-      !('displayName' in body) ||
-      typeof body.displayName !== 'string'
+      !('displayName' in body)
     ) {
       throw new BadRequestException('Chỉ chấp nhận trường họ và tên.');
     }
-    const displayName = body.displayName.trim();
-    if (!displayName || Array.from(displayName).length > 100) {
-      throw new BadRequestException('Họ và tên phải có từ 1 đến 100 ký tự.');
-    }
-    const updated = await this.users.update({ id }, { displayName });
+    const displayName = displayNameFrom(body.displayName);
+    const updated = await this.users.update({ id: userId }, { displayName });
     if (!updated.affected) throw new NotFoundException('Không tìm thấy hồ sơ.');
-    return this.findProfile(id);
+    return this.findProfile(userId);
   }
 
   private async findProfile(id: string) {
     const user = await this.users.findOne({
       where: { id },
-      select: { id: true, displayName: true, avatarUrl: true },
+      select: { id: true, displayName: true, phone: true, avatarUrl: true },
     });
     if (!user) throw new NotFoundException('Không tìm thấy hồ sơ.');
     return {
       id: user.id,
       displayName: user.displayName,
+      phone: user.phone,
       avatarUrl: user.avatarUrl,
     };
   }

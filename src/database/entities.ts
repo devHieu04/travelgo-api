@@ -1,3 +1,5 @@
+import { AuthOtpChallenge } from '../auth/auth-otp-challenge.entity.js';
+import { AuthSession } from '../auth/auth-session.entity.js';
 import { Expense } from '../expenses/expense.entity.js';
 import { ExpenseShare } from '../expenses/expense-share.entity.js';
 import { Settlement } from '../expenses/settlement.entity.js';
@@ -19,6 +21,8 @@ import { User } from '../users/user.entity.js';
 /** Mọi entity của app; Nest và TypeORM CLI cùng dùng danh sách này. */
 export const ENTITIES = [
   User,
+  AuthOtpChallenge,
+  AuthSession,
   Destination,
   Place,
   PlaceOpeningHour,

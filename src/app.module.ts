@@ -1,11 +1,13 @@
 import { Module } from '@nestjs/common';
-import { ConditionalModule, ConfigModule } from '@nestjs/config';
+import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
-import { testAuthEnabled, TestAuthModule } from './auth/test-auth.module.js';
+import { AuthModule } from './auth/auth.module.js';
 import { buildDatabaseOptions } from './database/database.config.js';
 import { CatalogueModule } from './places/catalogue.module.js';
+import { TripsModule } from './trips/trips.module.js';
+import { UsersModule } from './users/users.module.js';
 
 @Module({
   imports: [
@@ -14,8 +16,10 @@ import { CatalogueModule } from './places/catalogue.module.js';
     TypeOrmModule.forRootAsync({
       useFactory: () => buildDatabaseOptions(process.env),
     }),
-    ConditionalModule.registerWhen(TestAuthModule, testAuthEnabled),
+    AuthModule,
+    UsersModule,
     CatalogueModule,
+    TripsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

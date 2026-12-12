@@ -3,88 +3,70 @@ import {
   Controller,
   Get,
   Header,
-  Headers,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
 } from '@nestjs/common';
-import { TestAuthService } from '../auth/test-auth.service.js';
+import { CurrentUserId } from '../auth/auth.decorators.js';
 import { TripItemsService } from './trip-items.service.js';
 
 @Controller('trips/:tripId')
 export class TripItemsController {
-  constructor(
-    private readonly auth: TestAuthService,
-    private readonly items: TripItemsService,
-  ) {}
+  constructor(private readonly items: TripItemsService) {}
 
   @Get('itinerary')
   @Header('Cache-Control', 'no-store')
   itinerary(
     @Param('tripId', ParseUUIDPipe) tripId: string,
-    @Headers('authorization') token: string | undefined,
+    @CurrentUserId() userId: string,
   ) {
-    return this.items.itinerary(tripId, this.auth.userIdFor(token));
+    return this.items.itinerary(tripId, userId);
   }
   @Post('itinerary')
   @Header('Cache-Control', 'no-store')
   addItinerary(
     @Param('tripId', ParseUUIDPipe) tripId: string,
-    @Headers('authorization') token: string | undefined,
+    @CurrentUserId() userId: string,
     @Body() body: unknown,
   ) {
-    return this.items.addItineraryPlace(
-      tripId,
-      this.auth.userIdFor(token),
-      body,
-    );
+    return this.items.addItineraryPlace(tripId, userId, body);
   }
   @Patch('itinerary/:itemId')
   @Header('Cache-Control', 'no-store')
   editItinerary(
     @Param('tripId', ParseUUIDPipe) tripId: string,
     @Param('itemId', ParseUUIDPipe) itemId: string,
-    @Headers('authorization') token: string | undefined,
+    @CurrentUserId() userId: string,
     @Body() body: unknown,
   ) {
-    return this.items.editItinerary(
-      tripId,
-      itemId,
-      this.auth.userIdFor(token),
-      body,
-    );
+    return this.items.editItinerary(tripId, itemId, userId, body);
   }
   @Get('packing-items')
   @Header('Cache-Control', 'no-store')
   packing(
     @Param('tripId', ParseUUIDPipe) tripId: string,
-    @Headers('authorization') token: string | undefined,
+    @CurrentUserId() userId: string,
   ) {
-    return this.items.packing(tripId, this.auth.userIdFor(token));
+    return this.items.packing(tripId, userId);
   }
   @Post('packing-items')
   @Header('Cache-Control', 'no-store')
   addPacking(
     @Param('tripId', ParseUUIDPipe) tripId: string,
-    @Headers('authorization') token: string | undefined,
+    @CurrentUserId() userId: string,
     @Body() body: unknown,
   ) {
-    return this.items.addPacking(tripId, this.auth.userIdFor(token), body);
+    return this.items.addPacking(tripId, userId, body);
   }
   @Patch('packing-items/:itemId')
   @Header('Cache-Control', 'no-store')
   editPacking(
     @Param('tripId', ParseUUIDPipe) tripId: string,
     @Param('itemId', ParseUUIDPipe) itemId: string,
-    @Headers('authorization') token: string | undefined,
+    @CurrentUserId() userId: string,
     @Body() body: unknown,
   ) {
-    return this.items.editPacking(
-      tripId,
-      itemId,
-      this.auth.userIdFor(token),
-      body,
-    );
+    return this.items.editPacking(tripId, itemId, userId, body);
   }
 }
