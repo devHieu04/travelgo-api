@@ -1,7 +1,10 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Header,
   Param,
   ParseUUIDPipe,
@@ -10,10 +13,14 @@ import {
 } from '@nestjs/common';
 import { CurrentUserId } from '../auth/auth.decorators.js';
 import { ExpensesService } from './expenses.service.js';
+import { SettlementsService } from './settlements.service.js';
 
 @Controller('trips/:tripId')
 export class ExpensesController {
-  constructor(private readonly expenses: ExpensesService) {}
+  constructor(
+    private readonly expenses: ExpensesService,
+    private readonly settlements: SettlementsService,
+  ) {}
 
   @Get('budget')
   @Header('Cache-Control', 'no-store')
@@ -49,5 +56,46 @@ export class ExpensesController {
     @Body() body: unknown,
   ) {
     return this.expenses.save(tripId, userId, body, expenseId);
+  }
+
+  @Delete('expenses/:expenseId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Header('Cache-Control', 'no-store')
+  async remove(
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+    @Param('expenseId', ParseUUIDPipe) expenseId: string,
+    @CurrentUserId() userId: string,
+  ): Promise<void> {
+    await this.expenses.remove(tripId, userId, expenseId);
+  }
+
+  @Get('settlements')
+  @Header('Cache-Control', 'no-store')
+  listSettlements(
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+    @CurrentUserId() userId: string,
+  ) {
+    return this.settlements.list(tripId, userId);
+  }
+
+  @Post('settlements')
+  @Header('Cache-Control', 'no-store')
+  recordSettlement(
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+    @CurrentUserId() userId: string,
+    @Body() body: unknown,
+  ) {
+    return this.settlements.record(tripId, userId, body);
+  }
+
+  @Delete('settlements/:settlementId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Header('Cache-Control', 'no-store')
+  async undoSettlement(
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+    @Param('settlementId', ParseUUIDPipe) settlementId: string,
+    @CurrentUserId() userId: string,
+  ): Promise<void> {
+    await this.settlements.undo(tripId, userId, settlementId);
   }
 }

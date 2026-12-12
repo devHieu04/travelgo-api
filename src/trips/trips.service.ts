@@ -8,7 +8,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { DataSource, IsNull, type EntityManager } from 'typeorm';
+import { DataSource, IsNull, MoreThan, type EntityManager } from 'typeorm';
 import { TripMemberRole, TripStatus } from '../database/enums.js';
 import { User } from '../users/user.entity.js';
 import { Destination } from '../places/destination.entity.js';
@@ -266,11 +266,75 @@ export class TripsService {
           tripId,
           token: inviteHash(token),
           createdByMemberId: owner.id,
+          targetMemberId: targetMemberId ?? null,
           expiresAt,
         }),
       );
       return { id: invite.id, token, expiresAt };
     });
+  }
+
+  /** Link mời còn hiệu lực của chuyến (chỉ chủ chuyến). Token gốc không lưu nên không trả lại. */
+  async listInvites(tripId: string, userId: string) {
+    const owner = await memberFor(this.database.manager, tripId, userId);
+    if (owner.role !== TripMemberRole.Owner)
+      throw new ForbiddenException('Chỉ chủ chuyến xem được lời mời.');
+    const invites = await this.database.manager.find(TripInvite, {
+      where: { tripId, revokedAt: IsNull(), expiresAt: MoreThan(new Date()) },
+      relations: { targetMember: true },
+      order: { createdAt: 'DESC', id: 'ASC' },
+    });
+    return invites.map((invite) => ({
+      id: invite.id,
+      targetMemberId: invite.targetMemberId,
+      targetDisplayName: invite.targetMember?.displayName ?? null,
+      expiresAt: invite.expiresAt,
+      createdAt: invite.createdAt,
+    }));
+  }
+
+  /**
+   * Xem trước chuyến từ link mời, trước khi đăng nhập và chấp nhận. Ai có
+   * link mới xem được; trả 410 khi link hết hạn hoặc bị thu hồi.
+   */
+  async previewInvite(token: string) {
+    if (!invitePattern.test(token))
+      throw new BadRequestException('Mã lời mời không hợp lệ.');
+    const invite = await this.database.manager.findOne(TripInvite, {
+      where: { token: inviteHash(token) },
+      relations: { trip: { destination: true }, targetMember: true },
+    });
+    if (!invite) throw new NotFoundException('Không tìm thấy lời mời.');
+    if (
+      invite.revokedAt ||
+      !invite.expiresAt ||
+      invite.expiresAt.getTime() <= Date.now() ||
+      invite.trip.status === TripStatus.Cancelled
+    )
+      throw new GoneException('Lời mời đã hết hạn hoặc bị thu hồi.');
+    const members = await this.database.manager.find(TripMember, {
+      where: { tripId: invite.tripId, removedAt: IsNull() },
+      order: { createdAt: 'ASC', id: 'ASC' },
+    });
+    const owner = members.find((m) => m.role === TripMemberRole.Owner);
+    const { trip } = invite;
+    return {
+      tripId: trip.id,
+      title: trip.title,
+      destinationName: trip.destination?.name ?? null,
+      startDate: trip.startDate,
+      daysCount: trip.daysCount,
+      ownerName: owner?.displayName ?? null,
+      memberCount: members.length,
+      memberNames: members.map((m) => m.displayName),
+      target: invite.targetMember
+        ? {
+            memberId: invite.targetMember.id,
+            displayName: invite.targetMember.displayName,
+          }
+        : null,
+      expiresAt: invite.expiresAt,
+    };
   }
 
   async revokeInvite(

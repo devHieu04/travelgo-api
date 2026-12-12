@@ -15,6 +15,7 @@ import {
   readPayload,
   requireId,
 } from './trip-access.js';
+import { MAX_MONEY } from './trip-input.js';
 import { TripMember } from './trip-member.entity.js';
 
 function integer(
@@ -200,8 +201,8 @@ export class TripItemsService {
             : integer(
                 input.estCostPerPerson,
                 0,
-                Number.MAX_SAFE_INTEGER,
-                'Dự trù không hợp lệ.',
+                MAX_MONEY,
+                'Dự trù phải từ 0 đến 1.000.000.000.000 đ.',
               );
       if ('note' in input) {
         if (

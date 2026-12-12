@@ -12,14 +12,18 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { CurrentUserId } from '../auth/auth.decorators.js';
+import { CurrentUserId, Public } from '../auth/auth.decorators.js';
+import { TripMembersService } from './trip-members.service.js';
 import { TripsService } from './trips.service.js';
 
 const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 
 @Controller()
 export class TripsController {
-  constructor(private readonly trips: TripsService) {}
+  constructor(
+    private readonly trips: TripsService,
+    private readonly members: TripMembersService,
+  ) {}
 
   @Get('trips')
   @Header('Cache-Control', 'no-store')
@@ -108,5 +112,65 @@ export class TripsController {
       throw new BadRequestException('Dữ liệu lời mời không hợp lệ.');
     }
     return this.trips.acceptInvite(body.token, userId);
+  }
+
+  @Get('trips/:tripId/invites')
+  @Header('Cache-Control', 'no-store')
+  listInvites(
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+    @CurrentUserId() userId: string,
+  ) {
+    return this.trips.listInvites(tripId, userId);
+  }
+
+  @Public()
+  @Get('invites/:token')
+  @Header('Cache-Control', 'no-store')
+  previewInvite(@Param('token') token: string) {
+    if (token.length > 90)
+      throw new BadRequestException('Mã lời mời không hợp lệ.');
+    return this.trips.previewInvite(token);
+  }
+
+  @Post('trips/:tripId/members')
+  @Header('Cache-Control', 'no-store')
+  addMember(
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+    @CurrentUserId() userId: string,
+    @Body() body: unknown,
+  ) {
+    return this.members.add(tripId, userId, body);
+  }
+
+  @Patch('trips/:tripId/members/:memberId')
+  @Header('Cache-Control', 'no-store')
+  renameMember(
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+    @Param('memberId', ParseUUIDPipe) memberId: string,
+    @CurrentUserId() userId: string,
+    @Body() body: unknown,
+  ) {
+    return this.members.rename(tripId, userId, memberId, body);
+  }
+
+  @Delete('trips/:tripId/members/:memberId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Header('Cache-Control', 'no-store')
+  async removeMember(
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+    @Param('memberId', ParseUUIDPipe) memberId: string,
+    @CurrentUserId() userId: string,
+  ): Promise<void> {
+    await this.members.remove(tripId, userId, memberId);
+  }
+
+  @Post('trips/:tripId/leave')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Header('Cache-Control', 'no-store')
+  async leave(
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+    @CurrentUserId() userId: string,
+  ): Promise<void> {
+    await this.members.leave(tripId, userId);
   }
 }

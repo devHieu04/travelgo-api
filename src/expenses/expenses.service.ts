@@ -6,13 +6,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import {
-  DataSource,
-  In,
-  IsNull,
-  QueryFailedError,
-  type EntityManager,
-} from 'typeorm';
+import { DataSource, In, QueryFailedError, type EntityManager } from 'typeorm';
 import {
   ExpenseCategory,
   SplitMethod,
@@ -20,6 +14,7 @@ import {
   TripStatus,
 } from '../database/enums.js';
 import { ItineraryItem } from '../trips/itinerary-item.entity.js';
+import { MAX_MONEY } from '../trips/trip-input.js';
 import {
   lockedTrip,
   memberFor,
@@ -30,6 +25,7 @@ import { TripMember } from '../trips/trip-member.entity.js';
 import { Trip } from '../trips/trip.entity.js';
 import { ExpenseShare } from './expense-share.entity.js';
 import { Expense } from './expense.entity.js';
+import { computeLedger, suggestTransfers } from './ledger.js';
 import { Settlement } from './settlement.entity.js';
 
 const fields = [
@@ -46,8 +42,15 @@ const fields = [
 type Share = { memberId: string; amount: number };
 
 function money(value: unknown, min: number): number {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min)
-    throw new BadRequestException('Số tiền VND không hợp lệ.');
+  if (
+    typeof value !== 'number' ||
+    !Number.isSafeInteger(value) ||
+    value < min ||
+    value > MAX_MONEY
+  )
+    throw new BadRequestException(
+      `Số tiền phải là số nguyên đồng, tối đa ${MAX_MONEY.toLocaleString('vi-VN')} đ.`,
+    );
   return value;
 }
 
@@ -153,11 +156,13 @@ function expenseView(expense: Expense, shares: Share[] = expense.shares) {
     splitMethod,
     spentAt,
     note,
+    createdByMemberId,
   } = expense;
   return {
     id,
     title,
     paidByMemberId,
+    createdByMemberId,
     amount,
     currency,
     category,
@@ -198,61 +203,13 @@ export class ExpensesService {
         where: { tripId },
         order: { createdAt: 'ASC', id: 'ASC' },
       });
-      const balances = new Map(
-        members.map(({ id, displayName }) => [
-          id,
-          {
-            memberId: id,
-            displayName,
-            balance: 0n,
-            settledPaid: 0n,
-            settledReceived: 0n,
-          },
-        ]),
-      );
       const expenses = await readExpenses(manager, tripId);
-      let spentTotal = 0n;
-      for (const expense of expenses) {
-        const payer = balances.get(expense.paidByMemberId);
-        if (
-          !payer ||
-          !Number.isSafeInteger(expense.amount) ||
-          expense.amount <= 0 ||
-          expense.shares.some(
-            ({ memberId, amount }) =>
-              !balances.has(memberId) ||
-              !Number.isSafeInteger(amount) ||
-              amount < 0,
-          ) ||
-          expense.shares.reduce(
-            (sum, { amount }) => sum + BigInt(amount),
-            0n,
-          ) !== BigInt(expense.amount)
-        )
-          continue;
-        payer.balance += BigInt(expense.amount);
-        spentTotal += BigInt(expense.amount);
-        for (const share of expense.shares)
-          balances.get(share.memberId)!.balance -= BigInt(share.amount);
-      }
       const settlements = await manager.findBy(Settlement, { tripId });
-      for (const settlement of settlements) {
-        const from = balances.get(settlement.fromMemberId);
-        const to = balances.get(settlement.toMemberId);
-        if (
-          !from ||
-          !to ||
-          from === to ||
-          !Number.isSafeInteger(settlement.amount) ||
-          settlement.amount <= 0
-        )
-          continue;
-        const amount = BigInt(settlement.amount);
-        from.balance += amount;
-        from.settledPaid += amount;
-        to.balance -= amount;
-        to.settledReceived += amount;
-      }
+      const { balances, spentTotal } = computeLedger(
+        members,
+        expenses,
+        settlements,
+      );
       const items = await manager.find(ItineraryItem, {
         where: { tripId },
         select: { estCostPerPerson: true },
@@ -265,23 +222,28 @@ export class ExpensesService {
             costs.reduce((sum, value) => sum + BigInt(value), 0n),
           )
         : null;
+      const removed = new Set(
+        members.filter((m) => m.removedAt).map((m) => m.id),
+      );
       return {
         budgetPerPerson: trip.budgetPerPerson,
         estimatedPerPerson,
         spentTotal: amountWithBounds(spentTotal),
-        balances: [...balances.values()].map(
-          ({
-            memberId,
-            displayName,
-            balance,
-            settledPaid,
-            settledReceived,
-          }) => ({
-            memberId,
-            displayName,
-            balance: amountWithBounds(balance),
-            settledPaid: amountWithBounds(settledPaid),
-            settledReceived: amountWithBounds(settledReceived),
+        balances: [...balances.values()].map((b) => ({
+          memberId: b.memberId,
+          displayName: b.displayName,
+          removed: removed.has(b.memberId),
+          paid: amountWithBounds(b.paid),
+          owed: amountWithBounds(b.owed),
+          balance: amountWithBounds(b.balance),
+          settledPaid: amountWithBounds(b.settledPaid),
+          settledReceived: amountWithBounds(b.settledReceived),
+        })),
+        suggestedTransfers: suggestTransfers(balances.values()).map(
+          ({ fromMemberId, toMemberId, amount }) => ({
+            fromMemberId,
+            toMemberId,
+            amount: amountWithBounds(amount),
           }),
         ),
       };
@@ -299,8 +261,9 @@ export class ExpensesService {
     const { values, spentAt, shares } = parseExpense(input);
     try {
       return await this.db.transaction(async (manager) => {
-        const trip = await lockedTrip(manager, tripId);
+        // Kiểm tra tư cách thành viên trước khi khoá dòng chuyến.
         const member = await memberFor(manager, tripId, userId);
+        const trip = await lockedTrip(manager, tripId);
         const owner = member.role === TripMemberRole.Owner;
         if (
           trip.status === TripStatus.Cancelled ||
@@ -345,12 +308,23 @@ export class ExpensesService {
             ...shares.map(({ memberId }) => memberId),
           ]),
         ];
-        const validMembers = await manager.countBy(TripMember, {
+        const found = await manager.findBy(TripMember, {
           id: In(selected),
           tripId,
-          removedAt: IsNull(),
         });
-        if (validMembers !== selected.length)
+        // Người đã rời chuyến chỉ được giữ lại trong khoản chi cũ có sẵn họ.
+        const previous = new Set(
+          existing
+            ? [
+                existing.paidByMemberId,
+                ...existing.shares.map(({ memberId }) => memberId),
+              ]
+            : [],
+        );
+        if (
+          found.length !== selected.length ||
+          found.some((m) => m.removedAt && !previous.has(m.id))
+        )
           throw new BadRequestException(
             'Người trả và người chia phải thuộc chuyến này.',
           );
@@ -391,5 +365,28 @@ export class ExpensesService {
         throw new ConflictException('UUID khoản chi đã được dùng.');
       throw error;
     }
+  }
+
+  /** Xoá mềm khoản chi; người tạo hoặc chủ chuyến. */
+  async remove(tripId: string, userId: string, expenseId: string) {
+    await this.db.transaction(async (manager) => {
+      const member = await memberFor(manager, tripId, userId);
+      const trip = await lockedTrip(manager, tripId);
+      if (trip.status === TripStatus.Cancelled)
+        throw new ForbiddenException('Chuyến đã huỷ.');
+      const expense = await manager.findOneBy(Expense, {
+        id: expenseId,
+        tripId,
+      });
+      if (!expense) throw new NotFoundException('Không tìm thấy khoản chi.');
+      if (
+        member.role !== TripMemberRole.Owner &&
+        expense.createdByMemberId !== member.id
+      )
+        throw new ForbiddenException(
+          'Bạn không được xoá khoản chi của người khác.',
+        );
+      await manager.softDelete(Expense, { id: expenseId, tripId });
+    });
   }
 }

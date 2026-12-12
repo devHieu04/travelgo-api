@@ -542,11 +542,12 @@ describe('Catalogue and trip/invitation API (e2e)', () => {
       spentTotal: 200,
     });
 
+    // Ghi nhận chuyển khoản đã có (issue #7); thiếu trường thì trả 400.
     await api
       .post(`/trips/${tripId}/settlements`)
       .set('Authorization', ownerToken)
       .send({ amount: 100 })
-      .expect(404);
+      .expect(400);
     await database.manager.insert(Settlement, {
       tripId,
       fromMemberId: placeholder,
