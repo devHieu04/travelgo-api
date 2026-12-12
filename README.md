@@ -16,6 +16,7 @@ yarn install
 cp .env.example .env
 yarn db:up            # Postgres 17 trong docker, cổng DB_PORT (mặc định 5432)
 yarn migration:run
+yarn seed             # dữ liệu mẫu: điểm đến, địa điểm, lịch trình mẫu, dịp lễ
 yarn start:dev        # http://localhost:3000
 ```
 
@@ -30,6 +31,7 @@ Nếu máy đã có Postgres chạy ở 5432, đổi `DB_PORT` trong `.env` (ví
 | `yarn test` / `yarn test:e2e` | Unit test / e2e (e2e cần database) |
 | `yarn lint` / `yarn format` | oxlint / prettier |
 | `yarn db:up` / `yarn db:down` | Bật / tắt Postgres trong docker |
+| `yarn seed` | Nạp dữ liệu mẫu cho dev (chạy lại nhiều lần vẫn ra cùng dữ liệu; từ chối khi `NODE_ENV=production`) |
 | `yarn migration:generate src/database/migrations/TenMigration` | Sinh migration từ thay đổi của entity |
 | `yarn migration:run` / `yarn migration:revert` | Chạy / lùi migration |
 | `yarn migration:show` | Xem migration nào đã chạy |
