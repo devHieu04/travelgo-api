@@ -185,8 +185,8 @@ export class ItineraryFeedbackService {
     operation: (manager: EntityManager, member: TripMember) => Promise<T>,
   ) {
     return this.database.transaction(async (manager) => {
-      const trip = await lockedTrip(manager, tripId);
       const member = await memberFor(manager, tripId, userId);
+      const trip = await lockedTrip(manager, tripId);
       await requireItem(manager, tripId, itemId);
       if (trip.status !== TripStatus.Planning)
         throw new ForbiddenException('Chuyến đi này chỉ cho phép xem góp ý.');

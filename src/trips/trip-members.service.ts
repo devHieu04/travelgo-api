@@ -8,6 +8,7 @@ import {
 import { DataSource, IsNull, type EntityManager } from 'typeorm';
 import { TripMemberRole, TripStatus } from '../database/enums.js';
 import { loadLedger } from '../expenses/load-ledger.js';
+import { bankOf } from '../users/bank.js';
 import { PackingItem } from './packing-item.entity.js';
 import { lockedTrip, memberFor, readPayload } from './trip-access.js';
 import { TripInvite } from './trip-invite.entity.js';
@@ -36,6 +37,24 @@ function view(member: TripMember) {
 @Injectable()
 export class TripMembersService {
   constructor(private readonly db: DataSource) {}
+
+  /**
+   * Tài khoản nhận tiền của một thành viên, để hiện VietQR khi quyết toán.
+   * Chỉ thành viên cùng chuyến xem được; trả `bank: null` nếu chưa khai báo.
+   */
+  async payee(tripId: string, userId: string, memberId: string) {
+    await memberFor(this.db.manager, tripId, userId);
+    const member = await this.db.manager.findOne(TripMember, {
+      where: { id: memberId, tripId },
+      relations: { user: true },
+    });
+    if (!member) throw new NotFoundException('Không tìm thấy thành viên.');
+    return {
+      memberId: member.id,
+      displayName: member.displayName,
+      bank: member.user ? bankOf(member.user) : null,
+    };
+  }
 
   async add(tripId: string, userId: string, body: unknown) {
     const { displayName } = readPayload(body, ['displayName']);

@@ -108,8 +108,8 @@ export class ItinerarySourcesService {
   async applyTemplate(tripId: string, userId: string, body: unknown) {
     const templateId = requireId(readPayload(body, ['templateId']).templateId);
     return this.database.transaction(async (manager) => {
-      const trip = await lockedTrip(manager, tripId);
       const member = await memberFor(manager, tripId, userId);
+      const trip = await lockedTrip(manager, tripId);
       if (
         member.role !== TripMemberRole.Owner ||
         trip.status !== TripStatus.Planning
@@ -191,8 +191,8 @@ export class ItinerarySourcesService {
     }
     const start = dateInput(startDate);
     return this.database.transaction(async (manager) => {
-      const source = await lockedTrip(manager, tripId);
       const member = await memberFor(manager, tripId, userId);
+      const source = await lockedTrip(manager, tripId);
       if (member.role !== TripMemberRole.Owner)
         throw new ForbiddenException(
           'Chỉ chủ chuyến nguồn được sao chép lịch trình.',

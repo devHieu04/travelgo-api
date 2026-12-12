@@ -132,6 +132,16 @@ export class TripsController {
     return this.trips.previewInvite(token);
   }
 
+  @Get('trips/:tripId/members/:memberId/payee')
+  @Header('Cache-Control', 'no-store')
+  payee(
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+    @Param('memberId', ParseUUIDPipe) memberId: string,
+    @CurrentUserId() userId: string,
+  ) {
+    return this.members.payee(tripId, userId, memberId);
+  }
+
   @Post('trips/:tripId/members')
   @Header('Cache-Control', 'no-store')
   addMember(

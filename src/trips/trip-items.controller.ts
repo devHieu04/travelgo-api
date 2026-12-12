@@ -1,7 +1,10 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Header,
   Param,
   ParseUUIDPipe,
@@ -68,5 +71,27 @@ export class TripItemsController {
     @Body() body: unknown,
   ) {
     return this.items.editPacking(tripId, itemId, userId, body);
+  }
+
+  @Delete('itinerary/:itemId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Header('Cache-Control', 'no-store')
+  async removeItinerary(
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+    @CurrentUserId() userId: string,
+  ): Promise<void> {
+    await this.items.removeItinerary(tripId, itemId, userId);
+  }
+
+  @Delete('packing-items/:itemId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Header('Cache-Control', 'no-store')
+  async removePacking(
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+    @CurrentUserId() userId: string,
+  ): Promise<void> {
+    await this.items.removePacking(tripId, itemId, userId);
   }
 }

@@ -240,8 +240,8 @@ export class TripsService {
     targetMemberId: string | undefined,
   ) {
     return this.database.transaction(async (manager) => {
-      const trip = await lockedTrip(manager, tripId);
       const owner = await memberFor(manager, tripId, userId);
+      const trip = await lockedTrip(manager, tripId);
       if (owner.role !== TripMemberRole.Owner)
         throw new ForbiddenException('Chỉ chủ chuyến được cấp lời mời.');
       if (trip.status === TripStatus.Cancelled)
@@ -343,8 +343,8 @@ export class TripsService {
     userId: string,
   ): Promise<void> {
     await this.database.transaction(async (manager) => {
-      await lockedTrip(manager, tripId);
       const owner = await memberFor(manager, tripId, userId);
+      await lockedTrip(manager, tripId);
       if (owner.role !== TripMemberRole.Owner)
         throw new ForbiddenException('Chỉ chủ chuyến được thu hồi lời mời.');
       const invite = await manager.findOneBy(TripInvite, {

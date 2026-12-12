@@ -38,6 +38,7 @@ const fields = [
   'category',
   'spentAt',
   'note',
+  'itineraryItemId',
 ];
 type Share = { memberId: string; amount: number };
 
@@ -99,7 +100,12 @@ function parseExpense(input: Record<string, unknown>) {
     (typeof input.note !== 'string' || input.note.length > 1000)
   )
     throw new BadRequestException('Ghi chú khoản chi không hợp lệ.');
+  const itineraryItemId =
+    input.itineraryItemId === undefined || input.itineraryItemId === null
+      ? null
+      : requireId(input.itineraryItemId);
   const values = {
+    itineraryItemId,
     title: input.title.trim(),
     amount,
     paidByMemberId,
@@ -157,12 +163,14 @@ function expenseView(expense: Expense, shares: Share[] = expense.shares) {
     spentAt,
     note,
     createdByMemberId,
+    itineraryItemId,
   } = expense;
   return {
     id,
     title,
     paidByMemberId,
     createdByMemberId,
+    itineraryItemId,
     amount,
     currency,
     category,
@@ -222,6 +230,12 @@ export class ExpensesService {
             costs.reduce((sum, value) => sum + BigInt(value), 0n),
           )
         : null;
+      // Thực chi theo hoạt động (FE-08), chỉ tính khoản chi có gắn hoạt động.
+      const actualByItem: Record<string, number> = {};
+      for (const expense of expenses)
+        if (expense.itineraryItemId)
+          actualByItem[expense.itineraryItemId] =
+            (actualByItem[expense.itineraryItemId] ?? 0) + expense.amount;
       const removed = new Set(
         members.filter((m) => m.removedAt).map((m) => m.id),
       );
@@ -239,6 +253,7 @@ export class ExpensesService {
           settledPaid: amountWithBounds(b.settledPaid),
           settledReceived: amountWithBounds(b.settledReceived),
         })),
+        actualByItem,
         suggestedTransfers: suggestTransfers(balances.values()).map(
           ({ fromMemberId, toMemberId, amount }) => ({
             fromMemberId,
@@ -308,6 +323,14 @@ export class ExpensesService {
             ...shares.map(({ memberId }) => memberId),
           ]),
         ];
+        if (
+          values.itineraryItemId &&
+          !(await manager.existsBy(ItineraryItem, {
+            id: values.itineraryItemId,
+            tripId,
+          }))
+        )
+          throw new BadRequestException('Hoạt động không thuộc chuyến này.');
         const found = await manager.findBy(TripMember, {
           id: In(selected),
           tripId,
