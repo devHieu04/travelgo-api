@@ -1,3 +1,4 @@
+import { SepayPayment } from '../expenses/sepay-payment.entity.js';
 import { AuthOtpChallenge } from '../auth/auth-otp-challenge.entity.js';
 import { AuthSession } from '../auth/auth-session.entity.js';
 import { Expense } from '../expenses/expense.entity.js';
@@ -39,4 +40,5 @@ export const ENTITIES = [
   Expense,
   ExpenseShare,
   Settlement,
+  SepayPayment,
 ];

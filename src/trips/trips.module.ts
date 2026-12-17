@@ -1,3 +1,4 @@
+import { SepayController } from '../expenses/sepay.controller.js';
 import { Module } from '@nestjs/common';
 import { ExpensesController } from '../expenses/expenses.controller.js';
 import { ExpensesService } from '../expenses/expenses.service.js';
@@ -23,6 +24,7 @@ import { TripsService } from './trips.service.js';
     ItineraryFeedbackController,
     HolidayAdvisoriesController,
     ExpensesController,
+    SepayController,
     InviteLinkController,
   ],
   providers: [

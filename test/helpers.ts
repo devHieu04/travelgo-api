@@ -17,7 +17,9 @@ export async function createTestApp(): Promise<{
   const module = await Test.createTestingModule({
     imports: [AppModule],
   }).compile();
-  const app = module.createNestApplication<INestApplication<App>>();
+  const app = module.createNestApplication<INestApplication<App>>({
+    rawBody: true,
+  });
   await app.init();
   return { app, database: app.get(DataSource) };
 }

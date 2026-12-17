@@ -62,6 +62,9 @@ export class Settlement extends BaseRecord {
   @JoinColumn()
   createdByMember!: Relation<TripMember> | null;
 
+  @Column({ type: 'text', unique: true, nullable: true })
+  sepayTransactionId!: string | null;
+
   @DeleteDateColumn({ type: 'timestamptz', nullable: true })
   deletedAt!: Date | null;
 }

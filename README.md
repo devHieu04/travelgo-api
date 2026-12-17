@@ -81,3 +81,16 @@ src/
 test/                    e2e (cần database)
 docs/database.md         sơ đồ và lý do thiết kế
 ```
+
+## Chia tiền với SePay Sandbox
+
+Dùng database thử nghiệm riêng. Giao dịch giả lập cập nhật sổ chi của database này ngay cả khi sau đó tắt sandbox. Mỗi môi trường dùng một tài khoản nhận mô phỏng chung cho các cặp thành viên. Không có hoạt động chuyển tiền tới ngân hàng của thành viên.
+
+1. Bật [Test Mode](https://developer.sepay.vn/en/sepay-webhooks/test-mode/bat-dau-nhanh), tạo tài khoản thử và webhook tiền vào. Chọn [HMAC-SHA256](https://developer.sepay.vn/en/sepay-webhooks/xac-thuc), gửi toàn bộ nội dung giao dịch, không yêu cầu mã thanh toán riêng của SePay.
+2. Trong .env của API, đặt SEPAY_SANDBOX=true, SEPAY_TEST_ACCOUNT bằng số tài khoản thử (giữ số 0 ở đầu) và SEPAY_WEBHOOK_SECRET bằng khoá HMAC riêng của webhook thử. Không đưa khoá vào app. Chạy `yarn migration:run` và `yarn start:dev`. API từ chối khởi động nếu thiếu cấu hình hoặc bật sandbox trong production.
+3. Cấu hình URL HTTPS của API thử nghiệm với đường dẫn `/webhooks/sepay`, hoặc chọn nhận qua [CLI](https://developer.sepay.vn/en/agents/cli/webhook-listen) và chạy `sepay webhook listen --forward localhost:3000/webhooks/sepay` sau khi đăng nhập sandbox.
+4. Mở Sổ chi → Thử với SePay Sandbox. Trong Mô phỏng giao dịch, chọn Tiền vào, nhập đúng số tiền VND và dán mã TG làm nội dung. Kiểm tra biên lai và số dư mới. Gửi lại webhook sẽ không tạo thêm khoản trả.
+
+`POST /trips/:tripId/sepay` nhận fromMemberId, toMemberId và amount từ gợi ý trả nợ. Người trả, người nhận hoặc chủ chuyến có thể tạo và theo dõi qua `GET /trips/:tripId/sepay/:id`. Mã hiệu lực 15 phút. Webhook kiểm tra chữ ký trên body gốc, thời gian lệch tối đa 5 phút, chiều tiền vào, tài khoản, mã, số tiền và công nợ. HTTP 200 xác nhận đã xử lý thông báo, kể cả khi bỏ qua giao dịch không khớp. Chỉ trạng thái paid mới có biên lai.
+
+Để kiểm tra không cần tài khoản SePay, dùng DB e2e đã chạy migration và chạy `yarn test:e2e test/sepay.e2e-spec.ts`. Test tự ký payload cục bộ.
