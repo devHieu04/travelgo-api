@@ -6,6 +6,10 @@ Backend của **TravelGo**, app giúp người "gánh team" lên lịch trình v
 - PostgreSQL + TypeORM, đổi schema bằng migration
 - Thiết kế database: [docs/database.md](docs/database.md)
 
+## Tài liệu nghiệp vụ
+
+Dùng chung [bộ BA chính](https://github.com/devHieu04/travelgo-app/tree/main/docs/ba) với app. Xem [đối chiếu yêu cầu với API và giao diện](https://github.com/devHieu04/travelgo-app/blob/main/docs/ba/REVIEW.md) trước khi thay đổi nghiệp vụ.
+
 ## Chạy trên máy
 
 Cần Node 24 (`nvm use` đọc `.nvmrc`), Yarn 1 và Docker.
