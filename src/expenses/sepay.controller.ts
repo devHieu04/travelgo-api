@@ -1,3 +1,5 @@
+import { acceptDeposit } from '../funds/fund.js';
+import { FundEntry } from '../funds/fund-entry.entity.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   Body,
@@ -187,38 +189,60 @@ export class SepayController {
       typeof event.content !== 'string'
     )
       return ack;
-    const codes = event.content.toUpperCase().match(/\bTG[A-F0-9]{16}\b/g);
+    const codes = event.content
+      .toUpperCase()
+      .match(/\b(?:TG|QG)[A-F0-9]{16}\b/g);
     if (codes?.length !== 1 || (event.code && event.code !== codes[0]))
       return ack;
     const code = codes[0];
     const sepayTransactionId = String(event.id);
-    const payment = await this.db.manager.findOneBy(SepayPayment, {
-      code,
-      account,
-    });
-    if (
-      !payment ||
-      payment.amount !== event.transferAmount ||
-      payment.settlementId
-    )
-      return ack;
-    await this.db.transaction(async (manager) => {
+    return this.db.transaction(async (manager) => {
+      await manager.query(
+        'SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
+        ['sepay:' + sepayTransactionId],
+      );
+      if (
+        (await manager.existsBy(Settlement, { sepayTransactionId })) ||
+        (await manager.existsBy(FundEntry, {
+          transactionId: sepayTransactionId,
+        }))
+      )
+        return ack;
+      if (code.startsWith('QG')) {
+        await acceptDeposit(
+          manager,
+          code,
+          account,
+          event.transferAmount,
+          sepayTransactionId,
+        );
+        return ack;
+      }
+      const payment = await manager.findOneBy(SepayPayment, {
+        code,
+        account,
+      });
+      if (
+        !payment ||
+        payment.amount !== event.transferAmount ||
+        payment.settlementId
+      )
+        return ack;
       const trip = await lockedTrip(manager, payment.tripId);
       const p = await manager.findOneBy(SepayPayment, {
         id: payment.id,
         settlementId: IsNull(),
         expiresAt: MoreThan(new Date()),
       });
-      if (!p) return;
+      if (!p) return ack;
       if (
         trip.status === TripStatus.Cancelled ||
         !(await matchesDebt(manager, p))
       ) {
         // Không dùng lại mã này nếu sau đó nhóm tạo khoản nợ cùng số tiền.
         await manager.update(SepayPayment, p.id, { expiresAt: new Date() });
-        return;
+        return ack;
       }
-      if (await manager.existsBy(Settlement, { sepayTransactionId })) return;
       const settlement = await manager.save(
         manager.create(Settlement, {
           tripId: p.tripId,
@@ -231,7 +255,7 @@ export class SepayController {
         }),
       );
       await manager.update(SepayPayment, p.id, { settlementId: settlement.id });
+      return ack;
     });
-    return ack;
   }
 }

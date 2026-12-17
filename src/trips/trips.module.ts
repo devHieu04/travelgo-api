@@ -1,3 +1,4 @@
+import { FundController } from '../funds/fund.controller.js';
 import { SepayController } from '../expenses/sepay.controller.js';
 import { Module } from '@nestjs/common';
 import { ExpensesController } from '../expenses/expenses.controller.js';
@@ -18,6 +19,7 @@ import { TripsService } from './trips.service.js';
 /** Chuyến đi, thành viên, lời mời, lịch trình, góp ý, hành lý và sổ chi. */
 @Module({
   controllers: [
+    FundController,
     TripsController,
     TripItemsController,
     ItinerarySourcesController,
