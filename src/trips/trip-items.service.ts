@@ -53,6 +53,8 @@ function itineraryView(item: ItineraryItem) {
     position,
     placeId,
     title,
+    latitude: item.place?.latitude ?? null,
+    longitude: item.place?.longitude ?? null,
     // Postgres TIME trả "09:00:00"; API luôn trả "09:00".
     startTime: startTime ? startTime.slice(0, 5) : null,
     durationMinutes,
@@ -109,6 +111,7 @@ export class TripItemsService {
     await memberFor(this.db.manager, tripId, userId);
     const items = await this.db.manager.find(ItineraryItem, {
       where: { tripId },
+      relations: { place: true },
       order: { dayIndex: 'ASC', position: 'ASC', id: 'ASC' },
     });
     return items.map(itineraryView);

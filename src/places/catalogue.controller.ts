@@ -41,6 +41,10 @@ function summary(place: Place) {
   return {
     id: place.id,
     name: place.name,
+    rating: place.rating ?? undefined,
+    description: place.description ?? undefined,
+    sourceUrl: place.sourceUrl,
+    dataVerifiedAt: place.dataVerifiedAt,
     kind: place.kind,
     destinationId: place.destinationId,
     destinationName: place.destination.name,
@@ -112,7 +116,7 @@ export class CatalogueController {
         .leftJoinAndSelect('place.openingHours', 'hours');
       if (typeof q === 'string' && q.trim()) {
         query.andWhere(
-          '(place.name ILIKE :term OR destination.name ILIKE :term)',
+          '(place.name ILIKE :term OR destination.name ILIKE :term OR place.address ILIKE :term OR place.description ILIKE :term)',
           { term: `%${q.trim().replace(/[\\%_]/g, '\\$&')}%` },
         );
       }

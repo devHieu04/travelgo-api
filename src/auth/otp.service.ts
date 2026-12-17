@@ -1,6 +1,7 @@
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import {
   BadRequestException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -197,6 +198,8 @@ export class OtpService {
 
     const users = this.dataSource.getRepository(User);
     let user = await users.findOneBy({ phone });
+    if (user?.disabledAt)
+      throw new ForbiddenException('Tài khoản đã tạm khóa.');
     const isNewUser = !user;
     if (!user) {
       if (!displayName) {

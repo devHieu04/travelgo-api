@@ -43,6 +43,7 @@ export class SessionService {
       where: {
         tokenHash: hashToken(token),
         revokedAt: IsNull(),
+        user: { disabledAt: IsNull() },
         expiresAt: MoreThan(now),
       },
       select: { id: true, userId: true, lastUsedAt: true },

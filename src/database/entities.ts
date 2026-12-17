@@ -1,3 +1,4 @@
+import { PlaceReport, AdminAudit } from '../admin/admin.entity.js';
 import { Poll, Notice } from '../collaboration/collaboration.entity.js';
 import { FundEntry } from '../funds/fund-entry.entity.js';
 import { SepayPayment } from '../expenses/sepay-payment.entity.js';
@@ -44,6 +45,8 @@ export const ENTITIES = [
   Settlement,
   SepayPayment,
   FundEntry,
+  PlaceReport,
+  AdminAudit,
   Poll,
   Notice,
 ];

@@ -11,6 +11,12 @@ import { buildDatabaseOptions } from './database.config.js';
 import { TemplateStatus } from './enums.js';
 import { DESTINATIONS, HOLIDAYS, TEMPLATES } from './seed-data.js';
 
+// Các nguồn giới thiệu điểm đến, không xác nhận giá và khung giờ mẫu.
+const sources: Record<string, string> = {
+  'Cầu Rồng': 'https://danangfantasticity.com/cay-cau-da-nang/cau-rong',
+  'Phố cổ Hội An': 'https://whc.unesco.org/en/list/948/',
+};
+
 /** UUID cố định từ một khoá, để chạy seed nhiều lần vẫn ra cùng ID. */
 export function stableId(key: string): string {
   const hex = createHash('sha1').update(`travelgo-seed:${key}`).digest('hex');
@@ -39,10 +45,13 @@ export async function seed(manager: EntityManager) {
     for (const place of destination.places) {
       const placeId = stableId(`place:${destination.key}:${place.key}`);
       placeIds.set(`${destination.key}:${place.key}`, placeId);
+      const current = await manager.findOneBy(Place, { id: placeId });
+      if (current?.sourceUrl || current?.dataVerifiedAt) continue;
       await manager.upsert(
         Place,
         {
           id: placeId,
+          sourceUrl: sources[place.name] ?? null,
           destinationId,
           kind: place.kind,
           name: place.name,
