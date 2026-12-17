@@ -1,3 +1,4 @@
+import { notify } from '../collaboration/notify.js';
 import {
   BadRequestException,
   ConflictException,
@@ -182,6 +183,7 @@ export async function acceptDeposit(
     removedAt: IsNull(),
   });
   if (!member) return;
+  await notify(manager, tripId, 'fund', 'SePay Sandbox đã xác nhận góp quỹ.');
   await manager.insert(FundEntry, {
     tripId,
     sequence: rows.length + 1,

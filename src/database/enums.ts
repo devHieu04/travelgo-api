@@ -32,6 +32,7 @@ export enum TripStatus {
 
 export enum TripMemberRole {
   Owner = 'owner',
+  Editor = 'editor',
   Member = 'member',
 }
 

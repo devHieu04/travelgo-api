@@ -1,3 +1,4 @@
+import { Poll, Notice } from '../collaboration/collaboration.entity.js';
 import { FundEntry } from '../funds/fund-entry.entity.js';
 import { SepayPayment } from '../expenses/sepay-payment.entity.js';
 import { AuthOtpChallenge } from '../auth/auth-otp-challenge.entity.js';
@@ -43,4 +44,6 @@ export const ENTITIES = [
   Settlement,
   SepayPayment,
   FundEntry,
+  Poll,
+  Notice,
 ];

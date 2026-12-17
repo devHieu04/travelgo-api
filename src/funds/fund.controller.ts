@@ -1,3 +1,4 @@
+import { notify } from '../collaboration/notify.js';
 import { randomBytes } from 'node:crypto';
 import {
   Get,
@@ -144,6 +145,16 @@ export class FundController {
             }
           : {}),
       });
+      await notify(
+        m,
+        tripId,
+        'fund',
+        action === 'close'
+          ? 'Đã đóng quỹ nhóm.'
+          : action === 'open' && deadline
+            ? 'Mở quỹ nhóm · Hạn góp ' + deadline
+            : 'Có cập nhật quỹ nhóm.',
+      );
       return fundView(m, tripId, userId);
     });
   }

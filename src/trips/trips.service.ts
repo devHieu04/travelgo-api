@@ -1,3 +1,4 @@
+import { notify } from '../collaboration/notify.js';
 import { createHash, randomBytes } from 'node:crypto';
 import {
   BadRequestException,
@@ -457,6 +458,12 @@ export class TripsService {
           { id: target.id, tripId: trip.id },
           { userId, joinedAt: new Date() },
         );
+        await notify(
+          manager,
+          trip.id,
+          'members',
+          'Một thành viên đã nhận lời mời.',
+        );
         return { tripId: trip.id, memberId: target.id };
       }
       const member = await manager.save(
@@ -467,6 +474,12 @@ export class TripsService {
           joinedAt: new Date(),
           role: TripMemberRole.Member,
         }),
+      );
+      await notify(
+        manager,
+        trip.id,
+        'members',
+        'Một thành viên đã tham gia chuyến.',
       );
       return { tripId: trip.id, memberId: member.id };
     });
