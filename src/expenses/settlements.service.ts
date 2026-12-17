@@ -1,3 +1,4 @@
+import { sandbox } from './sepay-config.js';
 import {
   BadRequestException,
   ConflictException,
@@ -28,6 +29,7 @@ function view(settlement: Settlement) {
     createdByMemberId,
   } = settlement;
   return {
+    sepaySandbox: !!settlement.sepayTransactionId,
     id,
     fromMemberId,
     toMemberId,
@@ -56,6 +58,8 @@ export class SettlementsService {
   }
 
   async record(tripId: string, userId: string, body: unknown) {
+    if (sandbox())
+      throw new ForbiddenException('Cần xác nhận từ SePay Sandbox.');
     const input = readPayload(body, [
       'id',
       'fromMemberId',
@@ -145,6 +149,8 @@ export class SettlementsService {
       });
       if (!settlement)
         throw new NotFoundException('Không tìm thấy chuyển khoản.');
+      if (settlement.sepayTransactionId)
+        throw new ForbiddenException('Không thể hoàn tác giao dịch SePay.');
       const allowed =
         member.role === TripMemberRole.Owner ||
         [

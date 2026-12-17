@@ -1,3 +1,4 @@
+import { sandbox } from './sepay-config.js';
 import {
   BadRequestException,
   ConflictException,
@@ -240,6 +241,7 @@ export class ExpensesService {
         members.filter((m) => m.removedAt).map((m) => m.id),
       );
       return {
+        sepaySandbox: !!sandbox(),
         budgetPerPerson: trip.budgetPerPerson,
         estimatedPerPerson,
         spentTotal: amountWithBounds(spentTotal),
