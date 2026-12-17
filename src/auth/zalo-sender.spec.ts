@@ -1,3 +1,4 @@
+import { createSmsSender } from './sms-sender.js';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -121,4 +122,14 @@ it('never sends to an unresolved recipient or accepts arbitrary message text', a
   );
   await expect(f.sender.sendOtp('+84901234567', 'free text')).rejects.toThrow();
   expect(f.client.sendMessage).not.toHaveBeenCalled();
+});
+
+it('rejects a malformed test number even if the broader switch is enabled', () => {
+  expect(() =>
+    createSmsSender({
+      SMS_PROVIDER: 'zalo',
+      ZALO_TEST_PHONE: 'invalid',
+      ZALO_ALLOW_USERS: 'true',
+    }),
+  ).toThrow(/ZALO_TEST_PHONE/);
 });

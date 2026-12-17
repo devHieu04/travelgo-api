@@ -39,7 +39,7 @@ export function createSmsSender(env: NodeJS.ProcessEnv): SmsSender {
   const provider = env.SMS_PROVIDER ?? (production ? 'none' : 'log');
   if (provider === 'zalo') {
     const allowed = normalizeVnPhone(env.ZALO_TEST_PHONE ?? '');
-    if (!allowed && env.ZALO_ALLOW_USERS !== 'true')
+    if (!allowed && (env.ZALO_TEST_PHONE || env.ZALO_ALLOW_USERS !== 'true'))
       throw new Error('Cần cấu hình ZALO_TEST_PHONE cho chế độ thử.');
     const sender = new ZaloSender(new ZaloVault(env));
     return {

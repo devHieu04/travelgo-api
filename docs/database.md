@@ -120,11 +120,17 @@ erDiagram
 
 `yarn seed` nạp 7 điểm đến, 27 địa điểm có giờ mở cửa, 5 lịch trình mẫu và 4 dịp lễ (mỗi dịp có `source_url`). ID sinh cố định từ tên nên chạy lại nhiều lần vẫn ra cùng dữ liệu. Lệnh từ chối chạy khi `NODE_ENV=production`.
 
-## Chưa làm
+## Phần mở rộng giai đoạn 4–9
 
-- Gửi SMS thật: `SMS_PROVIDER` hiện chỉ có `log` (in mã ra log khi phát triển) và `none` (trả 503). Cần chọn nhà cung cấp SMS trước khi phát hành.
-- Ảnh đại diện: cột `users.avatar_url` có sẵn nhưng chưa có chỗ lưu ảnh.
-- Đặt chỗ, đánh giá, cộng đồng, thông báo: tạm dừng trong MVP.
+- `fund_entries` ghi nối tiếp theo chuyến. Các bút toán xác nhận, từ chối và đảo khoản tham chiếu bản gốc. Bút toán đóng lưu danh sách thành viên để có thể tính lại phần dư hoặc thiếu.
+- `trip_polls` lưu đề xuất, lựa chọn, phiếu và quyết định. `trip_notices` lưu thông báo cho người nhận. Vai trò editor thuộc từng chuyến.
+- `users` lưu phiên bản và thời điểm đồng ý. Avatar dùng URL HTTPS. Khóa tạo chuyến và dấu băm nội dung trên `trips` giúp nhận diện yêu cầu gửi lại.
+- `place_reports` lưu phản hồi về địa điểm. `admin_audit` lưu thao tác quản trị.
+- `trip_memories` lưu nhật ký theo thành viên và ngày, gồm ảnh JPEG tùy chọn. Vị trí gần nhất chỉ tồn tại trong bộ nhớ tiến trình. Phiên Zalo mã hóa nằm ngoài PostgreSQL.
+
+## Ngoài phạm vi
+
+Đặt chỗ, đánh giá cộng đồng và gửi SMS nhà mạng chưa triển khai. Thông báo hiện chỉ hiển thị trong app.
 
 ## Câu hỏi để review
 

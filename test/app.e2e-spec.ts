@@ -1,3 +1,6 @@
+import { randomInt } from 'node:crypto';
+import { DataSource } from 'typeorm';
+import { AuthOtpChallenge } from '../src/auth/auth-otp-challenge.entity.js';
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -38,10 +41,20 @@ describe('AppController (e2e, production config)', () => {
   });
 
   it('answers 503 for OTP until an SMS provider is configured', async () => {
-    await request(app.getHttpServer())
-      .post('/auth/otp')
-      .send({ phone: '0901234567' })
-      .expect(503);
+    // A failed delivery still consumes the per-phone cooldown.
+    const phone = '+849' + randomInt(10_000_000, 100_000_000);
+    try {
+      await request(app.getHttpServer())
+        .post('/auth/otp')
+        .send({ phone })
+        .expect(503);
+      await request(app.getHttpServer())
+        .post('/auth/otp')
+        .send({ phone })
+        .expect(429);
+    } finally {
+      await app.get(DataSource).manager.delete(AuthOtpChallenge, { phone });
+    }
   });
 
   afterEach(async () => {

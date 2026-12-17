@@ -1,3 +1,4 @@
+import { TripMemory } from '../collaboration/memory.entity.js';
 import { PlaceReport, AdminAudit } from '../admin/admin.entity.js';
 import { Poll, Notice } from '../collaboration/collaboration.entity.js';
 import { FundEntry } from '../funds/fund-entry.entity.js';
@@ -48,5 +49,6 @@ export const ENTITIES = [
   PlaceReport,
   AdminAudit,
   Poll,
+  TripMemory,
   Notice,
 ];

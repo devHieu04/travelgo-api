@@ -53,6 +53,7 @@ function itineraryView(item: ItineraryItem) {
     position,
     placeId,
     title,
+    address: item.place?.address ?? null,
     latitude: item.place?.latitude ?? null,
     longitude: item.place?.longitude ?? null,
     // Postgres TIME trả "09:00:00"; API luôn trả "09:00".

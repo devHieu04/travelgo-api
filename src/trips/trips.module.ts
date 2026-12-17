@@ -1,3 +1,4 @@
+import { ExperienceController } from '../collaboration/experience.controller.js';
 import { CollaborationController } from '../collaboration/collaboration.controller.js';
 import { FundController } from '../funds/fund.controller.js';
 import { SepayController } from '../expenses/sepay.controller.js';
@@ -20,6 +21,7 @@ import { TripsService } from './trips.service.js';
 /** Chuyến đi, thành viên, lời mời, lịch trình, góp ý, hành lý và sổ chi. */
 @Module({
   controllers: [
+    ExperienceController,
     CollaborationController,
     FundController,
     TripsController,
