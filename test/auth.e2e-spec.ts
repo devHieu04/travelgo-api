@@ -78,9 +78,18 @@ describe('Phone OTP auth (e2e)', () => {
       .expect(422);
     expect(missing.body.code).toBe('PROFILE_REQUIRED');
 
+    await api()
+      .post('/auth/otp/verify')
+      .send({ phone: local, code, displayName: 'Linh' })
+      .expect(422);
     const verified = await api()
       .post('/auth/otp/verify')
-      .send({ phone: local, code, displayName: '  Linh  ' })
+      .send({
+        phone: local,
+        code,
+        displayName: '  Linh  ',
+        consentVersion: 'v1',
+      })
       .expect(200);
     expect(verified.body).toMatchObject({
       isNewUser: true,

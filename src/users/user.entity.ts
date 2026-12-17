@@ -28,6 +28,12 @@ export class User extends BaseRecord {
   @Column({ type: 'text', nullable: true })
   avatarUrl!: string | null;
 
+  @Column({ type: 'timestamptz', nullable: true })
+  consentAt!: Date | null;
+
+  @Column({ type: 'varchar', length: 32, nullable: true })
+  consentVersion!: string | null;
+
   /**
    * Tài khoản nhận tiền để bạn cùng chuyến quét VietQR khi quyết toán.
    * `bank_bin` là mã BIN 6 số theo NAPAS; tên chủ tài khoản viết hoa không dấu.

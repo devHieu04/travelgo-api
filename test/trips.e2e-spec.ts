@@ -52,6 +52,17 @@ describe('Create and edit trips (e2e)', () => {
     return response.body as Record<string, unknown> & { id: string };
   }
 
+  it('deduplicates concurrent create retries for one owner', async () => {
+    const body = { requestId: randomUUID(), title: 'Trùng', daysCount: 2 };
+    const [a, b] = await Promise.all([createTrip(body), createTrip(body)]);
+    expect(a.id).toBe(b.id);
+    await api()
+      .post('/trips')
+      .set('Authorization', owner.auth)
+      .send({ ...body, title: 'Khác' })
+      .expect(409);
+  });
+
   it('creates a trip with the caller as the only owner', async () => {
     const trip = await createTrip({
       title: '  Đà Lạt 30/4  ',

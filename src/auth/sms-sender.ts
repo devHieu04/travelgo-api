@@ -1,3 +1,5 @@
+import { normalizeVnPhone } from './phone.js';
+import { ZaloSender, ZaloVault } from './zalo-sender.js';
 import { Logger } from '@nestjs/common';
 import { maskPhone } from './phone.js';
 
@@ -35,6 +37,19 @@ export class DisabledSmsSender extends SmsSender {
 export function createSmsSender(env: NodeJS.ProcessEnv): SmsSender {
   const production = env.NODE_ENV === 'production';
   const provider = env.SMS_PROVIDER ?? (production ? 'none' : 'log');
+  if (provider === 'zalo') {
+    const allowed = normalizeVnPhone(env.ZALO_TEST_PHONE ?? '');
+    if (!allowed && env.ZALO_ALLOW_USERS !== 'true')
+      throw new Error('Cần cấu hình ZALO_TEST_PHONE cho chế độ thử.');
+    const sender = new ZaloSender(new ZaloVault(env));
+    return {
+      async sendOtp(phone: string, code: string) {
+        if (allowed && phone !== allowed)
+          throw new Error('Ngoài danh sách thử nghiệm.');
+        await sender.sendOtp(phone, code);
+      },
+    };
+  }
   if (provider === 'none') {
     new Logger('SmsSender').warn(
       'Chưa cấu hình SMS_PROVIDER: đăng nhập bằng OTP sẽ trả 503.',

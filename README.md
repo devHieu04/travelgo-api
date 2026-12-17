@@ -98,3 +98,12 @@ Dùng database thử nghiệm riêng. Giao dịch giả lập cập nhật sổ 
 `POST /trips/:tripId/sepay` nhận fromMemberId, toMemberId và amount từ gợi ý trả nợ. Người trả, người nhận hoặc chủ chuyến có thể tạo và theo dõi qua `GET /trips/:tripId/sepay/:id`. Mã hiệu lực 15 phút. Webhook kiểm tra chữ ký trên body gốc, thời gian lệch tối đa 5 phút, chiều tiền vào, tài khoản, mã, số tiền và công nợ. HTTP 200 xác nhận đã xử lý thông báo, kể cả khi bỏ qua giao dịch không khớp. Chỉ trạng thái paid mới có biên lai.
 
 Để kiểm tra không cần tài khoản SePay, dùng DB e2e đã chạy migration và chạy `yarn test:e2e test/sepay.e2e-spec.ts`. Test tự ký payload cục bộ.
+
+## OTP Zalo qua tài khoản thử
+
+Dùng Node 24, Yarn 1 và một tài khoản thử riêng. [zca-js](https://github.com/RFS-ADRENO/zca-js) là thư viện không chính thức. Tài khoản có thể bị hạn chế. Chỉ gửi mã theo yêu cầu người dùng trong Zalo. Không có SMS nhà mạng hay chuyển kênh tự động.
+
+1. Cài phụ thuộc, tạo .env và chạy `bash scripts/zalo-login.sh`. Lệnh trên macOS/Linux mở trang QR tạm thời tại 127.0.0.1. Quét rồi xác nhận bằng tài khoản gửi. Trang dừng sau khi hoàn tất. Chạy lại lệnh để kiểm tra phiên.
+2. Đặt `SMS_PROVIDER=zalo`, `ZALO_TEST_PHONE` bằng số thử được phép và `AUTH_OTP_SECRET` bằng chuỗi bí mật ngẫu nhiên tối thiểu 32 ký tự, sau đó khởi động lại API. Chỉ số thử được gửi mã. Cấu hình triển khai cho người dùng yêu cầu xóa số thử và chủ động đặt `ZALO_ALLOW_USERS=true`.
+3. Phiên gồm cookie, IMEI và user agent được mã hóa AES-256-GCM trong ~/.travelgo/zalo.gcm (có thể đổi thư mục bằng ZALO_STATE_DIR). Khóa ZALO_SESSION_KEY 32 byte dạng base64 được sinh trong .env khi phát triển. Giữ khóa tách khỏi file phiên và thư mục công khai. Chạy CLI và API dưới cùng tài khoản OS. Trên production cấp khóa riêng qua biến môi trường.
+4. Chạy `bash scripts/zalo-login.sh logout` để xóa phiên cục bộ, thu hồi thiết bị trên điện thoại, sau đó đăng nhập lại nếu cần. Khi gửi lỗi, app thông báo và cho thử lại sau thời gian chờ. Không có endpoint web công khai để xem QR hoặc cookie.

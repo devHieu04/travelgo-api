@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "paths": { "zca-js": ["./node_modules/zca-js/dist/index.d.ts"] },
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "resolvePackageJsonExports": true,
