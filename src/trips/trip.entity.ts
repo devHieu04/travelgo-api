@@ -38,6 +38,11 @@ import { TripMember } from './trip-member.entity.js';
   `"status" <> 'finalized' OR "finalized_at" IS NOT NULL`,
 )
 export class Trip extends BaseRecord {
+  @Column({ type: 'char', length: 64, unique: true, nullable: true })
+  creationKey!: string | null;
+  @Column({ type: 'char', length: 64, nullable: true })
+  creationHash!: string | null;
+
   @Column({ type: 'varchar', length: 200 })
   title!: string;
 

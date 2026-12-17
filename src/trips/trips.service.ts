@@ -1,3 +1,4 @@
+import { notify } from '../collaboration/notify.js';
 import { createHash, randomBytes } from 'node:crypto';
 import {
   BadRequestException,
@@ -13,7 +14,12 @@ import { TripMemberRole, TripStatus } from '../database/enums.js';
 import { User } from '../users/user.entity.js';
 import { Destination } from '../places/destination.entity.js';
 import { ItineraryItem } from './itinerary-item.entity.js';
-import { lockedTrip, memberFor, readPayload } from './trip-access.js';
+import {
+  lockedTrip,
+  memberFor,
+  readPayload,
+  requireId,
+} from './trip-access.js';
 import {
   moneyOrNull,
   optionalId,
@@ -105,6 +111,7 @@ export class TripsService {
       'destinationId',
       'startDate',
       'daysCount',
+      'requestId',
       'budgetPerPerson',
     ]);
     if (!('title' in input) || !('daysCount' in input))
@@ -121,12 +128,47 @@ export class TripsService {
       input.budgetPerPerson === undefined
         ? null
         : moneyOrNull(input.budgetPerPerson, 'Ngân sách mỗi người');
+    const creationKey =
+      input.requestId === undefined
+        ? null
+        : createHash('sha256')
+            .update(userId + ':' + requireId(input.requestId))
+            .digest('hex');
+    const creationHash = creationKey
+      ? createHash('sha256')
+          .update(
+            JSON.stringify([
+              title,
+              destinationId,
+              startDate,
+              daysCount,
+              budgetPerPerson,
+            ]),
+          )
+          .digest('hex')
+      : null;
     const tripId = await this.database.transaction(async (manager) => {
+      if (creationKey) {
+        await manager.query(
+          'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+          [creationKey],
+        );
+        const prior = await manager.findOneBy(Trip, { creationKey });
+        if (prior) {
+          if (prior.creationHash !== creationHash)
+            throw new ConflictException(
+              'Yêu cầu trước đã tạo chuyến với nội dung khác. Kiểm tra danh sách chuyến.',
+            );
+          return prior.id;
+        }
+      }
       const owner = await manager.findOneBy(User, { id: userId });
       if (!owner) throw new UnauthorizedException('Phiên không hợp lệ.');
       await this.requireDestination(manager, destinationId);
       const trip = await manager.save(
         manager.create(Trip, {
+          creationKey,
+          creationHash,
           title,
           destinationId,
           startDate,
@@ -416,6 +458,12 @@ export class TripsService {
           { id: target.id, tripId: trip.id },
           { userId, joinedAt: new Date() },
         );
+        await notify(
+          manager,
+          trip.id,
+          'members',
+          'Một thành viên đã nhận lời mời.',
+        );
         return { tripId: trip.id, memberId: target.id };
       }
       const member = await manager.save(
@@ -426,6 +474,12 @@ export class TripsService {
           joinedAt: new Date(),
           role: TripMemberRole.Member,
         }),
+      );
+      await notify(
+        manager,
+        trip.id,
+        'members',
+        'Một thành viên đã tham gia chuyến.',
       );
       return { tripId: trip.id, memberId: member.id };
     });

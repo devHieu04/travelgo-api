@@ -81,10 +81,11 @@ export class AuthController {
     @Body() body: unknown,
     @Headers('user-agent') userAgent: string | undefined,
   ) {
-    const { phone, code, displayName } = payload(body, [
+    const { phone, code, displayName, consentVersion } = payload(body, [
       'phone',
       'code',
       'displayName',
+      'consentVersion',
     ]);
     if (typeof code !== 'string' || !/^\d{6}$/.test(code)) {
       throw new BadRequestException({
@@ -98,6 +99,7 @@ export class AuthController {
       code,
       displayName === undefined ? undefined : displayNameFrom(displayName),
       userAgent,
+      consentVersion,
     );
   }
 

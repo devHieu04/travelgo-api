@@ -1,6 +1,7 @@
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import {
   BadRequestException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -77,48 +78,58 @@ export class OtpService {
   }
 
   async request(phone: string) {
-    const challenges = this.dataSource.getRepository(AuthOtpChallenge);
-    const now = Date.now();
-    const recent = await challenges.find({
-      where: { phone, createdAt: MoreThan(new Date(now - 60 * 60 * 1000)) },
-      order: { createdAt: 'DESC' },
-      select: { id: true, createdAt: true },
-    });
-    const last = recent[0];
-    if (last && now - last.createdAt.getTime() < OTP_RESEND_AFTER_MS) {
-      throw tooManyRequests(
-        'OTP_RESEND_TOO_SOON',
-        'Vui lòng chờ trước khi gửi lại mã.',
-        OTP_RESEND_AFTER_MS - (now - last.createdAt.getTime()),
-      );
-    }
-    if (recent.length >= OTP_MAX_PER_HOUR) {
-      const oldest = recent[recent.length - 1];
-      throw tooManyRequests(
-        'OTP_HOURLY_LIMIT',
-        'Bạn đã yêu cầu quá nhiều mã. Thử lại sau.',
-        oldest.createdAt.getTime() + 60 * 60 * 1000 - now,
-      );
-    }
+    const { id, code, expiresAt } = await this.dataSource.transaction(
+      async (manager) => {
+        await manager.query(
+          'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+          ['otp:' + phone],
+        );
+        const challenges = manager.getRepository(AuthOtpChallenge);
+        const now = Date.now();
+        const recent = await challenges.find({
+          where: { phone, createdAt: MoreThan(new Date(now - 60 * 60 * 1000)) },
+          order: { createdAt: 'DESC' },
+          select: { id: true, createdAt: true },
+        });
+        const last = recent[0];
+        if (last && now - last.createdAt.getTime() < OTP_RESEND_AFTER_MS) {
+          throw tooManyRequests(
+            'OTP_RESEND_TOO_SOON',
+            'Vui lòng chờ trước khi gửi lại mã.',
+            OTP_RESEND_AFTER_MS - (now - last.createdAt.getTime()),
+          );
+        }
+        if (recent.length >= OTP_MAX_PER_HOUR) {
+          const oldest = recent[recent.length - 1];
+          throw tooManyRequests(
+            'OTP_HOURLY_LIMIT',
+            'Bạn đã yêu cầu quá nhiều mã. Thử lại sau.',
+            oldest.createdAt.getTime() + 60 * 60 * 1000 - now,
+          );
+        }
 
-    const code = randomInt(0, 10 ** OTP_LENGTH)
-      .toString()
-      .padStart(OTP_LENGTH, '0');
-    const expiresAt = new Date(now + OTP_TTL_MS);
-    // Mã cũ còn hạn của cùng số không dùng được nữa.
-    await challenges.update(
-      { phone, consumedAt: IsNull(), expiresAt: MoreThan(new Date(now)) },
-      { consumedAt: new Date(now) },
+        const code = randomInt(0, 10 ** OTP_LENGTH)
+          .toString()
+          .padStart(OTP_LENGTH, '0');
+        const expiresAt = new Date(now + OTP_TTL_MS);
+        // Mã cũ còn hạn của cùng số không dùng được nữa.
+        await challenges.update(
+          { phone, consumedAt: IsNull(), expiresAt: MoreThan(new Date(now)) },
+          { consumedAt: new Date(now) },
+        );
+        const inserted = await challenges.insert({
+          phone,
+          codeHash: this.hashCode(phone, code),
+          expiresAt,
+        });
+        return { id: inserted.identifiers[0].id as string, code, expiresAt };
+      },
     );
-    const inserted = await challenges.insert({
-      phone,
-      codeHash: this.hashCode(phone, code),
-      expiresAt,
-    });
+    const challenges = this.dataSource.getRepository(AuthOtpChallenge);
     try {
       await this.sms.sendOtp(phone, code);
     } catch {
-      await challenges.delete(inserted.identifiers[0].id as string);
+      await challenges.update({ id }, { consumedAt: new Date() });
       throw new ServiceUnavailableException({
         statusCode: HttpStatus.SERVICE_UNAVAILABLE,
         code: 'SMS_UNAVAILABLE',
@@ -127,6 +138,7 @@ export class OtpService {
     }
     return {
       phone,
+      channel: process.env.SMS_PROVIDER === 'zalo' ? 'zalo' : 'dev',
       expiresAt: expiresAt.toISOString(),
       resendAfterSeconds: OTP_RESEND_AFTER_MS / 1000,
     };
@@ -137,6 +149,7 @@ export class OtpService {
     code: string,
     displayName: string | undefined,
     userAgent?: string,
+    consentVersion?: unknown,
   ) {
     const challenges = this.dataSource.getRepository(AuthOtpChallenge);
     const challenge = await challenges.findOne({
@@ -185,6 +198,8 @@ export class OtpService {
 
     const users = this.dataSource.getRepository(User);
     let user = await users.findOneBy({ phone });
+    if (user?.disabledAt)
+      throw new ForbiddenException('Tài khoản đã tạm khóa.');
     const isNewUser = !user;
     if (!user) {
       if (!displayName) {
@@ -195,6 +210,13 @@ export class OtpService {
           message: 'Số điện thoại chưa có tài khoản. Nhập tên để đăng ký.',
         });
       }
+      if (consentVersion !== 'v1')
+        throw new UnprocessableEntityException({
+          statusCode: 422,
+          code: 'CONSENT_REQUIRED',
+          message:
+            'Cần đồng ý điều khoản và chính sách bảo mật trước khi tạo tài khoản.',
+        });
       user = await this.createUser(phone, displayName);
     }
 
@@ -216,7 +238,14 @@ export class OtpService {
   private async createUser(phone: string, displayName: string): Promise<User> {
     const users = this.dataSource.getRepository(User);
     try {
-      return await users.save(users.create({ phone, displayName }));
+      return await users.save(
+        users.create({
+          phone,
+          displayName,
+          consentAt: new Date(),
+          consentVersion: 'v1',
+        }),
+      );
     } catch (error) {
       // Hai request đăng ký cùng số chạy song song: dùng tài khoản đã tạo.
       if (

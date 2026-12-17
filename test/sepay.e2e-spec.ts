@@ -68,7 +68,7 @@ it('SePay Sandbox: validates debt, signed amount, expiry and concurrent deliveri
     function send(
       content: string,
       extra: Record<string, unknown> = {},
-      key = secret,
+      key: string = secret,
       offset = 0,
     ) {
       const raw = JSON.stringify(

@@ -39,10 +39,12 @@ export class ProfileController {
       body === null ||
       Array.isArray(body) ||
       Object.keys(body).length === 0 ||
-      Object.keys(body).some((key) => !['displayName', 'bank'].includes(key))
+      Object.keys(body).some(
+        (key) => !['displayName', 'bank', 'avatarUrl'].includes(key),
+      )
     ) {
       throw new BadRequestException(
-        'Chỉ sửa được họ tên và tài khoản nhận tiền.',
+        'Chỉ sửa được họ tên, ảnh đại diện và tài khoản nhận tiền.',
       );
     }
     const input = body as Record<string, unknown>;
@@ -53,6 +55,20 @@ export class ProfileController {
       const user = await manager.findOneBy(User, { id: userId });
       if (!user) throw new NotFoundException('Không tìm thấy hồ sơ.');
       const changes: Partial<User> = {};
+      if ('avatarUrl' in input) {
+        const url = input.avatarUrl;
+        if (url === null) changes.avatarUrl = null;
+        else if (
+          typeof url === 'string' &&
+          url.length <= 2048 &&
+          url.startsWith('https://') &&
+          URL.canParse(url) &&
+          !new URL(url).username &&
+          !new URL(url).password
+        )
+          changes.avatarUrl = url;
+        else throw new BadRequestException('Ảnh cần đường dẫn HTTPS hợp lệ.');
+      }
       if (displayName !== undefined) {
         changes.displayName = displayName;
         await manager.update(

@@ -1,3 +1,4 @@
+import { journal, summarize } from '../funds/fund.js';
 import {
   BadRequestException,
   ConflictException,
@@ -154,6 +155,15 @@ export class TripMembersService {
     tripId: string,
     member: TripMember,
   ) {
+    const fund = summarize(await journal(manager, tripId), [member.id]);
+    if (
+      fund.opened &&
+      !fund.closed &&
+      (fund.people[0].paid || fund.people[0].pending)
+    )
+      throw new ConflictException(
+        'Thành viên đã góp hoặc đang chờ xác minh. Cần xử lý quỹ trước khi rời.',
+      );
     const { balances } = await loadLedger(manager, tripId);
     const balance = balances.get(member.id)?.balance ?? 0n;
     if (balance !== 0n)

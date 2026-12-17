@@ -45,6 +45,11 @@ export class Place extends BaseRecord {
   @Column({ type: 'varchar', length: 200 })
   name!: string;
 
+  @Column({ type: 'double precision', nullable: true })
+  rating!: number | null;
+  @Column({ type: 'text', nullable: true })
+  description!: string | null;
+
   @Column({ type: 'varchar', length: 300, nullable: true })
   address!: string | null;
 

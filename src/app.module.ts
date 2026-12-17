@@ -1,3 +1,7 @@
+import {
+  AdminController,
+  ReportsController,
+} from './admin/admin.controller.js';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -21,7 +25,7 @@ import { UsersModule } from './users/users.module.js';
     CatalogueModule,
     TripsModule,
   ],
-  controllers: [AppController],
+  controllers: [AppController, AdminController, ReportsController],
   providers: [AppService],
 })
 export class AppModule {}

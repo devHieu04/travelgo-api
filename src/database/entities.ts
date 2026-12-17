@@ -1,3 +1,7 @@
+import { TripMemory } from '../collaboration/memory.entity.js';
+import { PlaceReport, AdminAudit } from '../admin/admin.entity.js';
+import { Poll, Notice } from '../collaboration/collaboration.entity.js';
+import { FundEntry } from '../funds/fund-entry.entity.js';
 import { SepayPayment } from '../expenses/sepay-payment.entity.js';
 import { AuthOtpChallenge } from '../auth/auth-otp-challenge.entity.js';
 import { AuthSession } from '../auth/auth-session.entity.js';
@@ -41,4 +45,10 @@ export const ENTITIES = [
   ExpenseShare,
   Settlement,
   SepayPayment,
+  FundEntry,
+  PlaceReport,
+  AdminAudit,
+  Poll,
+  TripMemory,
+  Notice,
 ];

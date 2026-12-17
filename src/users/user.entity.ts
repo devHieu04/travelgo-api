@@ -16,6 +16,7 @@ import { UserRole } from '../database/enums.js';
 export class User extends BaseRecord {
   @Column({ type: 'varchar', length: 100 })
   displayName!: string;
+  @Column({ type: 'timestamptz', nullable: true }) disabledAt!: Date | null;
 
   /** Số điện thoại dạng E.164, ví dụ +84901234567. */
   @Column({ type: 'varchar', length: 20, unique: true, nullable: true })
@@ -27,6 +28,12 @@ export class User extends BaseRecord {
 
   @Column({ type: 'text', nullable: true })
   avatarUrl!: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  consentAt!: Date | null;
+
+  @Column({ type: 'varchar', length: 32, nullable: true })
+  consentVersion!: string | null;
 
   /**
    * Tài khoản nhận tiền để bạn cùng chuyến quét VietQR khi quyết toán.

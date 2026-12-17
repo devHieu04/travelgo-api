@@ -41,3 +41,4 @@ yarn-error.log*
 # skill của agent, mỗi máy tự cài: npx @nestjs/skills add --agent all
 .agents/
 .claude/skills/
+zalo.gcm*

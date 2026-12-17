@@ -1,3 +1,4 @@
+import { notify } from '../collaboration/notify.js';
 import {
   BadRequestException,
   ForbiddenException,
@@ -52,6 +53,9 @@ function itineraryView(item: ItineraryItem) {
     position,
     placeId,
     title,
+    address: item.place?.address ?? null,
+    latitude: item.place?.latitude ?? null,
+    longitude: item.place?.longitude ?? null,
     // Postgres TIME trả "09:00:00"; API luôn trả "09:00".
     startTime: startTime ? startTime.slice(0, 5) : null,
     durationMinutes,
@@ -108,6 +112,7 @@ export class TripItemsService {
     await memberFor(this.db.manager, tripId, userId);
     const items = await this.db.manager.find(ItineraryItem, {
       where: { tripId },
+      relations: { place: true },
       order: { dayIndex: 'ASC', position: 'ASC', id: 'ASC' },
     });
     return items.map(itineraryView);
@@ -181,15 +186,22 @@ export class TripItemsService {
     userId: string,
   ) {
     // Kiểm tra tư cách thành viên trước khi khoá dòng chuyến.
-    const owner = await memberFor(manager, tripId, userId);
+    await memberFor(manager, tripId, userId);
     const trip = await lockedTrip(manager, tripId);
+    const owner = await memberFor(manager, tripId, userId);
     if (
-      owner.role !== TripMemberRole.Owner ||
+      owner.role === TripMemberRole.Member ||
       trip.status !== TripStatus.Planning
     )
       throw new ForbiddenException(
-        'Chỉ chủ chuyến đang lập kế hoạch được sửa lịch trình.',
+        'Chỉ chủ chuyến hoặc biên tập viên đang lập kế hoạch được sửa lịch trình.',
       );
+    await notify(
+      manager,
+      tripId,
+      'trip',
+      owner.displayName + ' cập nhật lịch trình.',
+    );
     return { trip, owner };
   }
 
