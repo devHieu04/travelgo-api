@@ -1,0 +1,283 @@
+---
+# One-time setup of the TravelGo API on the server muse-worker already runs on
+# (from deploy/):  ansible-playbook playbooks/setup.yml
+# Needs the DNS A record {{ api_domain }} → this server first (certbot).
+# Before the first run, save the Zalo session key (ZALO_SESSION_KEY of the
+# .env that ran `yarn zalo:login`, one line) in deploy/secrets/zalo_session_key.
+#
+# It only adds TravelGo's own pieces: two system users (the API and the CI),
+# folders, a private Node 24, the database, the systemd unit, the release
+# script, the CI's restricted SSH key and an nginx vhost with its certificate.
+# Server-wide settings (SSH, firewall, Postgres config, the system Node 22,
+# other nginx sites) belong to muse-worker's and muse-api's setups and are
+# left alone; nginx is only reloaded after `nginx -t` passes.
+- name: Set up the TravelGo API
+  hosts: all
+  become: true
+  vars:
+    api_cert: false
+  tasks:
+    - name: Secrets folder (deploy/secrets/, gitignored)
+      delegate_to: localhost
+      become: false
+      run_once: true
+      ansible.builtin.file:
+        path: "{{ secrets_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: The Zalo session and its key are saved locally
+      delegate_to: localhost
+      become: false
+      run_once: true
+      when: sms_provider == 'zalo'
+      ansible.builtin.assert:
+        that:
+          - (zalo_session_file | expanduser) is file
+          - (secrets_dir + '/zalo_session_key') is file
+          - (lookup('ansible.builtin.file', secrets_dir + '/zalo_session_key') | trim | b64decode | length) == 32
+        fail_msg: >-
+          SMS_PROVIDER=zalo needs {{ zalo_session_file }} (made by `yarn zalo:login`) and its 32-byte base64 key
+          (ZALO_SESSION_KEY of that .env) in deploy/secrets/zalo_session_key, one line.
+
+    - name: The CI's SSH key (ed25519, made once; the private half goes to GitHub)
+      delegate_to: localhost
+      become: false
+      run_once: true
+      ansible.builtin.command: ssh-keygen -q -t ed25519 -N "" -C travelgo-api-ci -f {{ secrets_dir }}/ci_deploy_key
+      args:
+        creates: "{{ secrets_dir }}/ci_deploy_key"
+
+    - name: List the secrets in deploy/SECRETS.txt (gitignored)
+      delegate_to: localhost
+      become: false
+      run_once: true
+      ansible.builtin.copy:
+        dest: "{{ playbook_dir }}/../SECRETS.txt"
+        mode: "0600"
+        content: |
+          # TravelGo API secrets — never commit. Keep a copy outside this machine.
+          DB_PASSWORD={{ db_password }}
+          AUTH_OTP_SECRET={{ auth_otp_secret }}
+          TRAVELGO_ADMIN_KEY={{ admin_key }}
+          TRAVELGO_OPERATOR_KEY={{ operator_key }}
+          # GitHub secret TRAVELGO_DEPLOY_KEY = deploy/secrets/ci_deploy_key
+
+    - name: muse-worker's setup ran (nginx, Postgres, certbot are there)
+      ansible.builtin.command: which nginx certbot psql curl xz
+      changed_when: false
+
+    - name: App user
+      ansible.builtin.user:
+        name: "{{ app_user }}"
+        system: true
+        shell: /usr/sbin/nologin
+        home: "{{ data_dir }}"
+        create_home: false
+
+    # A login shell is needed for the forced command; the key allows nothing else.
+    - name: CI user
+      ansible.builtin.user:
+        name: "{{ ci_user }}"
+        system: true
+        shell: /bin/bash
+        home: "/home/{{ ci_user }}"
+        create_home: true
+        password: "!"
+
+    - name: Folders
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: "{{ item.owner }}"
+        group: "{{ item.owner }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - { path: "{{ app_dir }}", owner: root, mode: "0755" }
+        - { path: "{{ app_dir }}/releases", owner: "{{ ci_user }}", mode: "0755" }
+        - { path: "{{ app_dir }}/incoming", owner: "{{ ci_user }}", mode: "0750" }
+        - { path: "{{ data_dir }}", owner: "{{ app_user }}", mode: "0700" }
+        - { path: "{{ zalo_state_dir }}", owner: "{{ app_user }}", mode: "0700" }
+        - { path: "{{ env_dir }}", owner: root, mode: "0755" }
+        - { path: "/home/{{ ci_user }}/.ssh", owner: "{{ ci_user }}", mode: "0700" }
+        - { path: /var/www/certbot, owner: root, mode: "0755" }
+
+    - name: Node {{ node_version }} (official build, checksum pinned)
+      ansible.builtin.get_url:
+        url: "https://nodejs.org/dist/{{ node_version }}/node-{{ node_version }}-linux-x64.tar.xz"
+        dest: "{{ app_dir }}/node-{{ node_version }}-linux-x64.tar.xz"
+        checksum: "sha256:{{ node_sha256 }}"
+        mode: "0644"
+
+    - name: Unpack Node
+      ansible.builtin.unarchive:
+        src: "{{ app_dir }}/node-{{ node_version }}-linux-x64.tar.xz"
+        dest: "{{ app_dir }}"
+        remote_src: true
+        creates: "{{ app_dir }}/node-{{ node_version }}-linux-x64/bin/node"
+
+    - name: Node in use
+      ansible.builtin.file:
+        src: "{{ app_dir }}/node-{{ node_version }}-linux-x64"
+        dest: "{{ node_dir }}"
+        state: link
+
+    - name: Yarn {{ yarn_version }} beside that Node
+      ansible.builtin.command:
+        cmd: "{{ node_dir }}/bin/npm install --global --prefix {{ node_dir }} --no-audit --no-fund yarn@{{ yarn_version }}"
+        creates: "{{ node_dir }}/bin/yarn"
+      environment:
+        PATH: "{{ node_dir }}/bin:/usr/bin:/bin"
+
+    - name: Database user
+      become_user: postgres
+      community.postgresql.postgresql_user:
+        name: "{{ db_user }}"
+        password: "{{ db_password }}"
+
+    - name: Database
+      become_user: postgres
+      community.postgresql.postgresql_db:
+        name: "{{ db_name }}"
+        owner: "{{ db_user }}"
+
+    - name: pgcrypto (gen_random_uuid) in the database
+      become_user: postgres
+      community.postgresql.postgresql_ext:
+        name: pgcrypto
+        db: "{{ db_name }}"
+
+    # Copied once: afterwards the API re-seals its own copy when Zalo
+    # refreshes the session, and a rerun must not put an older one back.
+    - name: Zalo session (first setup only)
+      when: sms_provider == 'zalo'
+      ansible.builtin.copy:
+        src: "{{ zalo_session_file | expanduser }}"
+        dest: "{{ zalo_state_dir }}/zalo.gcm"
+        owner: "{{ app_user }}"
+        group: "{{ app_user }}"
+        mode: "0600"
+        force: false
+
+    - name: Environment file (only root and the API read it)
+      ansible.builtin.template:
+        src: ../templates/env.j2
+        dest: "{{ env_file }}"
+        owner: root
+        group: "{{ app_user }}"
+        mode: "0640"
+      notify: Restart travelgo-api
+
+    - name: systemd unit
+      ansible.builtin.template:
+        src: ../templates/travelgo-api.service.j2
+        dest: /etc/systemd/system/travelgo-api.service
+        mode: "0644"
+      notify: Restart travelgo-api
+
+    - name: Enable travelgo-api (starts once a release is installed)
+      ansible.builtin.systemd:
+        name: travelgo-api
+        enabled: true
+        daemon_reload: true
+
+    - name: Release script
+      ansible.builtin.template:
+        src: ../templates/release.sh.j2
+        dest: /usr/local/sbin/travelgo-api-release
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: CI entry (the forced command of the CI key)
+      ansible.builtin.template:
+        src: ../templates/ci-entry.sh.j2
+        dest: /usr/local/bin/travelgo-api-ci-entry
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: sudo rule for the CI user (release script only)
+      ansible.builtin.template:
+        src: ../templates/sudoers.j2
+        dest: /etc/sudoers.d/travelgo-ci
+        owner: root
+        group: root
+        mode: "0440"
+        validate: visudo -cf %s
+
+    - name: The CI key may only run the CI entry
+      ansible.builtin.copy:
+        dest: "/home/{{ ci_user }}/.ssh/authorized_keys"
+        owner: "{{ ci_user }}"
+        group: "{{ ci_user }}"
+        mode: "0600"
+        content: |
+          restrict,command="/usr/local/bin/travelgo-api-ci-entry" {{ lookup('ansible.builtin.file', secrets_dir + '/ci_deploy_key.pub') }}
+
+    - name: Is there a certificate for {{ api_domain }} yet?
+      ansible.builtin.stat:
+        path: "/etc/letsencrypt/live/{{ api_domain }}/fullchain.pem"
+      register: api_cert_file
+
+    - name: nginx site (HTTPS once there is a certificate)
+      ansible.builtin.template:
+        src: ../templates/nginx.conf.j2
+        dest: /etc/nginx/sites-available/travelgo-api
+        mode: "0644"
+      vars:
+        api_cert: "{{ api_cert_file.stat.exists }}"
+
+    # nginx loads sites-enabled/* in name order and, with no default_server,
+    # the first one answers unknown hosts and the bare IP: muse-worker's.
+    # "zz-travelgo-api" sorts after zz-muse-api and zz-stalwart.
+    - name: nginx site enabled (after the others)
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/travelgo-api
+        dest: /etc/nginx/sites-enabled/zz-travelgo-api
+        state: link
+
+    - name: nginx config is valid (else stop before touching the running nginx)
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: Reload nginx
+      ansible.builtin.systemd:
+        name: nginx
+        state: reloaded
+
+    - name: Certificate for {{ api_domain }} (Let's Encrypt, webroot)
+      when: not api_cert_file.stat.exists
+      ansible.builtin.command: >-
+        certbot certonly --webroot -w /var/www/certbot --cert-name {{ api_domain }}
+        -d {{ api_domain }} --non-interactive --agree-tos
+        {{ ('-m ' + letsencrypt_email) if letsencrypt_email else '--register-unsafely-without-email' }}
+        --deploy-hook "systemctl reload nginx"
+
+    - name: nginx site with HTTPS
+      ansible.builtin.template:
+        src: ../templates/nginx.conf.j2
+        dest: /etc/nginx/sites-available/travelgo-api
+        mode: "0644"
+      vars:
+        api_cert: true
+      register: https_site
+
+    - name: nginx config is valid with HTTPS
+      when: https_site.changed
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: Reload nginx with HTTPS
+      when: https_site.changed
+      ansible.builtin.systemd:
+        name: nginx
+        state: reloaded
+
+  handlers:
+    - name: Restart travelgo-api
+      ansible.builtin.systemd:
+        name: travelgo-api
+        state: restarted
+      # Before the first release there is nothing to start.
+      failed_when: false

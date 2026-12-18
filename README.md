@@ -54,6 +54,10 @@ Mọi route cần header `Authorization: Bearer <token>` trừ những route đ�
 | Chi tiêu | `GET /trips/:tripId/budget`, `GET/POST/PATCH/DELETE /trips/:tripId/expenses…`, `GET/POST/DELETE /trips/:tripId/settlements…`, `GET /trips/:tripId/members/:memberId/payee` (tài khoản nhận VietQR) |
 | Dịp lễ | `GET /trips/:tripId/holiday-advisories` |
 
+## Triển khai
+
+Production: `https://travelgo-api.duyhieulab.com`, chạy cạnh muse-api trên cùng server nhưng tách riêng user, Node, database, cổng và vhost. Push lên `main` thì workflow `CI` tự kiểm tra rồi deploy. Cách dựng server, deploy tay và vận hành: [deploy/README.md](deploy/README.md).
+
 ## Lệnh
 
 | Lệnh | Việc |

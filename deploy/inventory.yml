@@ -1,0 +1,11 @@
+# TravelGo API shares this server with muse-worker, muse-api, muse-zalo and
+# Stalwart (same host, same SSH key and deploy user). Nothing here touches
+# them: own system users, folders, Node runtime, database, port, systemd
+# unit, nginx vhost and certificate.
+all:
+  hosts:
+    travelgo-api-1:
+      ansible_host: 103.28.33.12
+      ansible_ssh_private_key_file: ~/.ssh/muse_worker
+  vars:
+    ansible_user: deploy

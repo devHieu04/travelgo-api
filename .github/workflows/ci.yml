@@ -1,0 +1,84 @@
+name: CI
+
+# Pull requests: lint, build, unit and e2e tests.
+# Pushes to main: the same, then deploy to travelgo-api.duyhieulab.com.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    # One deploy at a time; a newer push waits instead of cancelling a
+    # release halfway.
+    concurrency:
+      group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || 'deploy-production' }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: travelgo
+          POSTGRES_PASSWORD: travelgo
+          POSTGRES_DB: travelgo_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U travelgo -d travelgo_ci"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_USERNAME: travelgo
+      DB_PASSWORD: travelgo
+      DB_DATABASE: travelgo_ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
+
+      - run: yarn install --frozen-lockfile --non-interactive
+
+      - run: yarn lint
+
+      - run: yarn build
+
+      - run: yarn test
+
+      - name: Migrations on an empty database
+        run: yarn migration:run:prod
+
+      - run: yarn test:e2e
+
+      - name: Release tarball
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: tar -czf release.tar.gz dist package.json yarn.lock
+
+      # The key can only hand a release to travelgo-api-release on the server
+      # (forced command, see deploy/templates/ci-entry.sh.j2).
+      - name: Deploy
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          DEPLOY_KEY: ${{ secrets.TRAVELGO_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.TRAVELGO_DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ vars.TRAVELGO_DEPLOY_HOST }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/travelgo_deploy
+          chmod 600 ~/.ssh/travelgo_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/travelgo_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "travelgo-ci@${DEPLOY_HOST}" "$GITHUB_SHA" < release.tar.gz
+
+      - name: The API answers on its domain
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: curl -fsS --retry 5 --retry-delay 3 -o /dev/null https://travelgo-api.duyhieulab.com/
