@@ -1,12 +1,13 @@
 import 'dotenv/config';
 import { createHash } from 'node:crypto';
-import { DataSource, In, type EntityManager } from 'typeorm';
+import { DataSource, In, IsNull, type EntityManager } from 'typeorm';
 import { ItineraryTemplateItem } from '../itinerary-templates/itinerary-template-item.entity.js';
 import { ItineraryTemplate } from '../itinerary-templates/itinerary-template.entity.js';
 import { Destination } from '../places/destination.entity.js';
 import { HolidayPeriod } from '../places/holiday-period.entity.js';
 import { PlaceOpeningHour } from '../places/place-opening-hour.entity.js';
 import { Place } from '../places/place.entity.js';
+import { destinationCoverUrl, placeImageUrl } from './catalogue-images.js';
 import { buildDatabaseOptions } from './database.config.js';
 import { TemplateStatus } from './enums.js';
 import { DESTINATIONS, HOLIDAYS, TEMPLATES } from './seed-data.js';
@@ -22,6 +23,15 @@ export function stableId(key: string): string {
   const hex = createHash('sha1').update(`travelgo-seed:${key}`).digest('hex');
   const variant = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+/** Điền ảnh địa điểm khi còn trống, kể cả địa điểm đã được xác minh. */
+function fillPlaceImage(manager: EntityManager, placeId: string, key: string) {
+  return manager.update(
+    Place,
+    { id: placeId, imageUrl: IsNull() },
+    { imageUrl: placeImageUrl(key) },
+  );
 }
 
 export async function seed(manager: EntityManager) {
@@ -42,11 +52,20 @@ export async function seed(manager: EntityManager) {
       },
       ['id'],
     );
+    // Chỉ điền ảnh khi còn trống: không đè ảnh nhóm vận hành đã đổi.
+    await manager.update(
+      Destination,
+      { id: destinationId, coverImageUrl: IsNull() },
+      { coverImageUrl: destinationCoverUrl(destination.key) },
+    );
     for (const place of destination.places) {
       const placeId = stableId(`place:${destination.key}:${place.key}`);
       placeIds.set(`${destination.key}:${place.key}`, placeId);
       const current = await manager.findOneBy(Place, { id: placeId });
-      if (current?.sourceUrl || current?.dataVerifiedAt) continue;
+      if (current?.sourceUrl || current?.dataVerifiedAt) {
+        await fillPlaceImage(manager, placeId, place.key);
+        continue;
+      }
       await manager.upsert(
         Place,
         {
@@ -64,6 +83,7 @@ export async function seed(manager: EntityManager) {
         },
         ['id'],
       );
+      await fillPlaceImage(manager, placeId, place.key);
       await manager.delete(PlaceOpeningHour, { placeId });
       if (place.hours) {
         const [opensAt, closesAt] =

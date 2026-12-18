@@ -83,6 +83,7 @@ export class CatalogueController {
           name: true,
           region: true,
           province: true,
+          coverImageUrl: true,
         },
         order: { name: 'ASC', id: 'ASC' },
       });
