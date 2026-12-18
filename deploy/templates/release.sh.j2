@@ -32,7 +32,7 @@ as_ci() { runuser -u {{ ci_user }} -- env HOME=/home/{{ ci_user }} PATH="$bin:/u
 echo "==> unpacking $rev"
 rm -rf "$release.tmp"
 install -d -o {{ ci_user }} -g {{ ci_user }} -m 0755 "$release.tmp"
-as_ci tar -xzf "$tarball" -C "$release.tmp"
+as_ci tar -xzmf "$tarball" -C "$release.tmp"
 for required in dist/main.js dist/database/data-source.js package.json yarn.lock; do
   [[ -f "$release.tmp/$required" ]] || { echo "release lacks $required" >&2; exit 2; }
 done
