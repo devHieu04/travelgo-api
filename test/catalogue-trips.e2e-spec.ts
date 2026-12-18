@@ -174,7 +174,11 @@ describe('Catalogue and trip/invitation API (e2e)', () => {
       .expect('Access-Control-Allow-Origin', '*');
     expect(destinations.body).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ id: destinationId, slug }),
+        expect.objectContaining({
+          id: destinationId,
+          slug,
+          coverImageUrl: null,
+        }),
       ]),
     );
     const page = await api

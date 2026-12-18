@@ -61,7 +61,7 @@ jobs:
 
       - name: Release tarball
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        run: tar -czf release.tar.gz dist package.json yarn.lock
+        run: tar -czf release.tar.gz dist public package.json yarn.lock
 
       # The key can only hand a release to travelgo-api-release on the server
       # (forced command, see deploy/templates/ci-entry.sh.j2).

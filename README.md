@@ -46,7 +46,7 @@ Mọi route cần header `Authorization: Bearer <token>` trừ những route đ�
 |---|---|
 | Đăng nhập (công khai) | `POST /auth/otp`, `POST /auth/otp/verify`; `POST /auth/logout` |
 | Hồ sơ | `GET /me`, `PATCH /me` (tên, tài khoản nhận tiền), `GET /me/stats` |
-| Danh mục (công khai) | `GET /destinations`, `GET /places`, `GET /places/:placeId` |
+| Danh mục (công khai) | `GET /destinations`, `GET /places`, `GET /places/:placeId`; ảnh danh mục ở `GET /media/catalogue/…` |
 | Chuyến | `GET/POST /trips`, `GET/PATCH /trips/:tripId`, `POST /trips/:tripId/copy`, `POST /trips/:tripId/leave` |
 | Thành viên, link mời | `POST/PATCH/DELETE /trips/:tripId/members…`, `GET/POST/DELETE /trips/:tripId/invites…`, `GET /invites/:token` (xem trước), `POST /invites/accept`, `GET /i/:token` (trang mở app, công khai) |
 | Lịch trình | `GET/POST/PATCH/DELETE /trips/:tripId/itinerary…`, `GET /trips/:tripId/itinerary-templates`, `POST /trips/:tripId/itinerary/from-template`, bình chọn và góp ý dưới `/trips/:tripId/itinerary/:itemId/` |
@@ -86,6 +86,7 @@ src/
   itinerary-templates/   lịch trình mẫu do team biên soạn
   trips/                 chuyến đi, thành viên, link mời, lịch trình, bình chọn, đồ mang theo
   expenses/              khoản chi, phần chia, sổ nợ, chuyển khoản trả nợ
+public/catalogue/        ảnh điểm đến, địa điểm (nguồn và giấy phép: CREDITS.md)
 test/                    e2e (cần database)
 docs/database.md         sơ đồ và lý do thiết kế
 ```

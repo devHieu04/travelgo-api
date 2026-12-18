@@ -41,7 +41,7 @@
           if [ -s "$HOME/.nvm/nvm.sh" ]; then . "$HOME/.nvm/nvm.sh" && nvm use >/dev/null; fi
           yarn install --frozen-lockfile --non-interactive
           rm -rf dist && yarn build
-          tar -czf release.tar.gz dist package.json yarn.lock
+          tar -czf release.tar.gz dist public package.json yarn.lock
         chdir: "{{ repo_dir }}"
         executable: /bin/bash
       changed_when: true

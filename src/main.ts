@@ -1,4 +1,5 @@
 import { sandbox } from './expenses/sepay-config.js';
+import { join } from 'node:path';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
@@ -24,6 +25,12 @@ async function bootstrap() {
       allowedHeaders: ['Content-Type', 'Authorization'],
     });
   }
+  // Ảnh danh mục (public/catalogue) ở /media; nguồn ảnh trong CREDITS.md.
+  app.useStaticAssets(join(import.meta.dirname, '..', 'public'), {
+    prefix: '/media/',
+    maxAge: '7d',
+    index: false,
+  });
   app.enableShutdownHooks();
   // HOST=127.0.0.1 trên server: chỉ nginx gọi được, cổng không lộ ra internet.
   const port = process.env.PORT ?? 3000;
