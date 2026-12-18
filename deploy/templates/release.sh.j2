@@ -1,0 +1,90 @@
+#!/bin/bash
+# Managed by ansible (travelgo-api deploy/playbooks/setup.yml).
+#
+#   travelgo-api-release <git sha>
+#
+# Installs {{ app_dir }}/incoming/<sha>.tar.gz (dist/, package.json,
+# yarn.lock): production dependencies as {{ ci_user }}, migrations as
+# {{ app_user }}, then switches current and restarts. If the new release does
+# not answer, current goes back and the old release is restarted (migrations
+# stay: they only add). The one way both deploy.yml and the CI ship a release.
+set -euo pipefail
+
+rev="${1:-}"
+if [[ ! "$rev" =~ ^[0-9a-f]{7,40}$ ]]; then
+  echo "usage: travelgo-api-release <git sha>" >&2
+  exit 2
+fi
+
+app={{ app_dir }}
+bin={{ node_dir }}/bin
+tarball="$app/incoming/$rev.tar.gz"
+release="$app/releases/$rev"
+health="http://{{ listen_host }}:{{ listen_port }}/"
+
+[[ -f "$tarball" ]] || { echo "no release at $tarball" >&2; exit 2; }
+
+exec 9>"$app/.release.lock"
+flock -n 9 || { echo "another release is running" >&2; exit 75; }
+
+as_ci() { runuser -u {{ ci_user }} -- env HOME=/home/{{ ci_user }} PATH="$bin:/usr/bin:/bin" "$@"; }
+
+echo "==> unpacking $rev"
+rm -rf "$release.tmp"
+install -d -o {{ ci_user }} -g {{ ci_user }} -m 0755 "$release.tmp"
+as_ci tar -xzf "$tarball" -C "$release.tmp"
+for required in dist/main.js dist/database/data-source.js package.json yarn.lock; do
+  [[ -f "$release.tmp/$required" ]] || { echo "release lacks $required" >&2; exit 2; }
+done
+
+echo "==> production dependencies"
+(cd "$release.tmp" && as_ci yarn install --production --frozen-lockfile --non-interactive --no-progress --network-timeout 600000)
+
+rm -rf "$release"
+mv "$release.tmp" "$release"
+
+echo "==> migrations"
+systemd-run --quiet --wait --pipe --collect \
+  -p User={{ app_user }} -p Group={{ app_user }} \
+  -p EnvironmentFile={{ env_file }} -p Environment=HOME={{ data_dir }} \
+  -p WorkingDirectory="$release" \
+  "$bin/node" node_modules/typeorm/cli.js -d dist/database/data-source.js migration:run
+
+previous="$(readlink "$app/current" || true)"
+
+switch_to() {
+  ln -sfn "$1" "$app/current.next"
+  mv -T "$app/current.next" "$app/current"
+  systemctl restart travelgo-api
+}
+
+answers() {
+  for _ in $(seq 1 30); do
+    if curl -fsS -o /dev/null --max-time 2 "$health"; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+
+echo "==> switching current to $rev"
+switch_to "$release"
+if ! answers; then
+  echo "$rev does not answer on $health" >&2
+  journalctl -u travelgo-api -n 40 --no-pager >&2 || true
+  if [[ -n "$previous" && -d "$previous" ]]; then
+    echo "==> back to $(basename "$previous")" >&2
+    switch_to "$previous"
+    answers || echo "the previous release does not answer either" >&2
+  fi
+  exit 1
+fi
+
+echo "==> pruning"
+current="$(readlink "$app/current")"
+ls -1t "$app/releases" | tail -n +$(({{ releases_kept }} + 1)) | while read -r old; do
+  [[ "$app/releases/$old" == "$current" || "$app/releases/$old" == "$previous" ]] && continue
+  rm -rf "${app:?}/releases/$old"
+done
+find "$app/incoming" -maxdepth 1 -name '*.tar.gz' -mtime +7 -delete
+
+echo "$rev live (was $(basename "${previous:-none}"))"

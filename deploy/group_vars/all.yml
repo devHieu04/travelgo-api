@@ -1,0 +1,61 @@
+# Not secret. Secrets are generated on the first setup run into
+# deploy/secrets/ (gitignored) and listed in deploy/SECRETS.txt (gitignored).
+
+# The public API. DNS: an A record to this server, DNS only (certbot answers
+# the HTTP challenge itself, like api.duyhieulab.com).
+api_domain: travelgo-api.duyhieulab.com
+# Empty = certbot registers without an email.
+letsencrypt_email: ""
+
+# Exists already (muse-worker's setup.yml): logs in with a key, sudo without
+# a password. Ansible runs as this user; the CI never does.
+deploy_user: deploy
+
+# Everything below is TravelGo's own. Taken on this server: ports 8080
+# (muse-worker), 8091 (muse-api), 8092 (muse-zalo), 8093 (Stalwart), and
+# databases muse_worker, muse_api, muse_zalo.
+app_user: travelgo-api
+app_dir: /opt/travelgo-api
+data_dir: /var/lib/travelgo-api
+env_dir: /etc/travelgo-api
+env_file: /etc/travelgo-api/env
+listen_host: 127.0.0.1
+listen_port: 8094
+releases_kept: 5
+
+db_name: travelgo_api
+db_user: travelgo_api
+
+# The CI's SSH user: it can only hand over a release (a forced command), and
+# sudo only the release script. Release folders belong to it, so the running
+# API cannot change its own code.
+ci_user: travelgo-ci
+
+# The server's Node is 22 and muse-zalo's setup insists on it; the API needs
+# 24, so it gets a private copy under app_dir (no apt, nothing system-wide).
+node_version: v24.22.3
+node_sha256: 4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb
+node_dir: "{{ app_dir }}/node"
+yarn_version: 1.22.22
+
+# Mobile apps need no CORS. Comma-separated origins for a web build later.
+cors_origins: ""
+
+# OTP over Zalo (zca-js, a personal account): the session made locally by
+# `yarn zalo:login` is copied once; afterwards the server keeps its own copy
+# (never overwritten by setup). zalo_allow_users: true sends codes to any
+# number, false only to zalo_test_phone.
+sms_provider: zalo
+zalo_allow_users: true
+zalo_test_phone: ""
+zalo_session_file: "~/.travelgo/zalo.gcm"
+zalo_state_dir: "{{ data_dir }}/zalo"
+
+secrets_dir: "{{ playbook_dir }}/../secrets"
+db_password: "{{ lookup('ansible.builtin.password', secrets_dir + '/db_password', chars=['ascii_letters', 'digits'], length=40) }}"
+auth_otp_secret: "{{ lookup('ansible.builtin.password', secrets_dir + '/auth_otp_secret', chars=['ascii_letters', 'digits'], length=48) }}"
+admin_key: "{{ lookup('ansible.builtin.password', secrets_dir + '/admin_key', chars=['ascii_letters', 'digits'], length=48) }}"
+operator_key: "{{ lookup('ansible.builtin.password', secrets_dir + '/operator_key', chars=['ascii_letters', 'digits'], length=48) }}"
+# 32 bytes in base64, the key zalo.gcm was sealed with (ZALO_SESSION_KEY of
+# the .env that ran `yarn zalo:login`). Saved by hand before setup.yml.
+zalo_session_key: "{{ lookup('ansible.builtin.file', secrets_dir + '/zalo_session_key') | trim }}"

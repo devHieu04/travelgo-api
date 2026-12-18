@@ -1,0 +1,3 @@
+# Managed by ansible (travelgo-api deploy/playbooks/setup.yml).
+# The CI user may run the TravelGo release script as root, nothing else.
+{{ ci_user }} ALL=(root) NOPASSWD: /usr/local/sbin/travelgo-api-release

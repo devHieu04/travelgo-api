@@ -1,0 +1,25 @@
+[Unit]
+Description=TravelGo API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User={{ app_user }}
+Group={{ app_user }}
+EnvironmentFile={{ env_file }}
+Environment=HOME={{ data_dir }}
+WorkingDirectory={{ app_dir }}/current
+ExecStart={{ node_dir }}/bin/node dist/main.js
+Restart=always
+RestartSec=2
+TimeoutStopSec=20
+LimitNOFILE=65536
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+# The Zalo session (re-sealed when Zalo refreshes it) lives here.
+ReadWritePaths={{ data_dir }}
+
+[Install]
+WantedBy=multi-user.target
